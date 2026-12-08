@@ -45,6 +45,10 @@ const stations = [
     image: "rider",
     icon: Flag,
   },
+  {title:"Tools",text:"Open the alliance toolkit.",href:"/tools",image:"tools",icon:Wrench},
+  {title:"Gallery",text:"Browse the alliance collection.",href:"/gallery",image:"gallery",icon:Images},
+  {title:"Alliance chat",text:"Talk with your alliance.",href:"/chat",image:"citadel",icon:MessageSquare},
+  {title:"Members",text:"Explore the Server 1895 roster.",href:"https://svs.info/server/1895/alliance/hos",image:"standard-crest",icon:Shield},
 ];
 export default function Home() {
   const { config } = useSiteConfig();
@@ -101,59 +105,19 @@ export default function Home() {
           <h2>Command center</h2>
         </div>
         <AllianceStandard />
-        <div className="station-grid">
-          {stations.map(({ title, text, href, image, icon: Icon }) => (
-            <Link key={href} href={href} className="station">
-              <Image
-                src={"/brand/" + image + ".webp"}
-                fill
-                sizes="(max-width: 700px) 100vw, 33vw"
-                alt=""
-              />
-              <span className="station-shade" />
-              <span className="station-content">
-                <Icon size={21} />
-                <strong>{title}</strong>
-                <span>{text}</span>
+        <nav className="command-portals" aria-label="Alliance destinations">
+          {stations.map(({title,text,href,image,icon:Icon}) => (
+            <Link key={href} href={href} className={"command-portal portal-"+image}
+              target={href.startsWith("https:") ? "_blank" : undefined}
+              rel={href.startsWith("https:") ? "noreferrer" : undefined}>
+              <span className="portal-medal" aria-hidden="true">
+                <Image src={"/brand/"+image+".webp"} fill sizes="110px" alt=""/>
+                <span className="portal-orbit"/><span className="portal-seal"><Icon size={18}/></span>
               </span>
-              <ArrowUpRight className="station-arrow" size={18} />
+              <span className="portal-caption"><strong>{title}</strong><small>{text}</small></span>
+              <ArrowUpRight className="portal-arrow" size={17}/>
             </Link>
           ))}
-        </div>
-        <div className="atlas-links">
-          {[
-            { name: "Tools", href: "/tools", icon: Wrench },
-            { name: "Gallery", href: "/gallery", icon: Images },
-          ].map(({ name, href, icon: Icon }) => (
-            <Link href={href} key={href} className="atlas-link">
-              <span className="atlas-dial">
-                <Image
-                  src={"/brand/" + name.toLowerCase() + ".webp"}
-                  fill
-                  sizes="120px"
-                  alt=""
-                />
-              </span>
-              <span>
-                <Icon size={17} />
-                <strong>{name}</strong>
-              </span>
-              <ArrowUpRight size={18} />
-            </Link>
-          ))}
-        </div>
-        <nav className="field-links" aria-label="More alliance resources">
-          <Link href="/chat">
-            <MessageSquare /> Alliance chat
-          </Link>
-
-          <a
-            href="https://svs.info/server/1895/alliance/hos"
-            rel="noreferrer"
-            target="_blank"
-          >
-            <Shield /> Members <ArrowUpRight />
-          </a>
         </nav>
       </section>
       <Assistant />

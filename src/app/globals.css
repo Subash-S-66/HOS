@@ -877,3 +877,24 @@ main > main h1 {
 .atlas-link:is(:hover,:focus-visible,:active) .atlas-dial img {transform:scale(1.06) rotate(4deg);transition:transform .4s;}
 @keyframes dial-turn {to{transform:rotate(360deg)}}
 @media(max-width:700px){.atlas-links{grid-template-columns:1fr}.flag-exhibit{grid-template-columns:1fr 1fr;padding:14px;gap:6px;min-height:220px}.flag-exhibit .standard-stage{height:220px}.flag-exhibit .standard-controls button{width:42px}.flag-exhibit .standard-controls>div{gap:3px}}
+
+.command-portals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.command-portal {--metal:#e4ae69;position:relative;isolation:isolate;display:flex;align-items:center;gap:clamp(18px,3vw,40px);padding:22px;min-height:138px;border:1px solid #615441;background:radial-gradient(ellipse at left,color-mix(in srgb,var(--metal) 15%,#191914),#191914 74%);color:var(--metal);box-shadow:inset 3px 0 var(--metal);transition:transform .24s,border-color .24s;}
+.portal-ledger{--metal:#9dd1b3}.portal-rider{--metal:#a6bdde}.portal-gallery{--metal:#c5a8df}.portal-citadel{--metal:#85c9c5}.portal-standard-crest{--metal:#eea087}
+.portal-medal{position:relative;width:clamp(74px,8vw,105px);aspect-ratio:1;flex:none;perspective:500px;}
+.portal-medal img{border:3px solid #544431;border-radius:50%;object-fit:cover;}
+.portal-orbit{position:absolute;inset:-5px;border:1px dashed currentColor;border-radius:50%;animation:dial-turn 36s linear infinite;}
+.portal-orbit::before,.portal-orbit::after{content:"";position:absolute;top:50%;left:-3px;width:6px;height:6px;background:currentColor;transform:rotate(45deg)}
+.portal-orbit::after{left:auto;right:-3px}
+.portal-seal{position:absolute;bottom:-7px;right:-6px;background:#24221c;border:1px solid currentColor;border-radius:50%;padding:6px;}
+.portal-caption{min-width:0;display:grid;gap:4px}.portal-caption strong{font:600 clamp(28px,3vw,40px)/1 var(--display);color:var(--paper)}.portal-caption small{color:#c9c5ba;font-size:14px}.portal-arrow{position:absolute;right:10px;top:10px}
+.command-portal:is(:hover,:focus-visible){transform:translateY(-3px);border-color:var(--metal)}
+.command-portal:active{transform:scale(.98)}
+@media(prefers-reduced-motion:no-preference){
+.command-portal:is(:hover,:focus-visible,:active) .portal-seal{animation:seal-turn .7s ease-out}
+.portal-ledger:is(:hover,:focus-visible,:active) .portal-seal{animation:roster-stamp .55s ease-out}
+.hero-actions a:is(:hover,:focus-visible,:active) svg:last-child{transform:translateX(3px);transition:transform .2s}
+}
+@keyframes seal-turn{from{transform:rotateY(-160deg)}to{transform:rotateY(0)}}
+@keyframes roster-stamp{0%{transform:scale(1.35) rotate(-14deg)}65%{transform:scale(.92)}100%{transform:scale(1)}}
+@media(max-width:700px){.command-portals{grid-template-columns:1fr;gap:10px}.command-portal{padding:16px 24px 16px 18px;min-height:108px;gap:22px}}
