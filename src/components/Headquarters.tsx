@@ -65,8 +65,8 @@ export default function Home() {
   const { config } = useSiteConfig();
   const youtube = socialUrl(config.youtubeUrl);
   const socials = [
-    { title: "Discord", image: "discord", href: socialUrl(config.discordUrl) },
-    { title: "YouTube", image: "youtube", href: youtube },
+    { title: "Discord", image: "discord", icon: MessageSquare, text: "Join the alliance on Discord.", href: socialUrl(config.discordUrl) },
+    { title: "YouTube", image: "youtube", icon: Play, text: "Watch alliance videos.", href: youtube },
   ];
   const compass = youtube
     ? [...stations, { title: "YouTube", href: youtube, icon: Play }]
@@ -142,18 +142,32 @@ export default function Home() {
         <CommandWheel items={compass} />
         <AllianceStandard />
         <nav className="command-portals" aria-label="Alliance destinations">
-          {stations.map(({title,text,href,image,icon:Icon}) => (
-            <Link key={href} href={href} className={"command-portal portal-"+image}
-              target={href.startsWith("https:") ? "_blank" : undefined}
-              rel={href.startsWith("https:") ? "noreferrer" : undefined}>
-              <span className="portal-medal" aria-hidden="true">
-                <Image src={"/brand/"+image+".webp"} fill sizes="110px" alt=""/>
-                <span className="portal-orbit"/><span className="portal-seal"><Icon size={18}/></span>
-              </span>
-              <span className="portal-caption"><strong>{title}</strong><small>{text}</small></span>
-              <ArrowUpRight className="portal-arrow" size={17}/>
-            </Link>
-          ))}
+          {[...stations, ...socials].map(({ title, text, href, image, icon: Icon }) => {
+            const external = href.startsWith("https:");
+            const className = "command-portal portal-" + image;
+            const content = (
+              <>
+                <span className="portal-medal" aria-hidden="true">
+                  <Image src={"/brand/" + image + ".webp"} fill sizes="110px" alt="" />
+                  <span className="portal-orbit" />
+                  <span className="portal-seal"><Icon size={18} /></span>
+                </span>
+                <span className="portal-caption">
+                  <strong>{title}</strong><small>{href ? text : "Link pending"}</small>
+                </span>
+                {href && <ArrowUpRight className="portal-arrow" size={17} />}
+              </>
+            );
+            return href ? (
+              <Link key={title} href={href} className={className}
+                target={external ? "_blank" : undefined}
+                rel={external ? "noreferrer" : undefined}>
+                {content}
+              </Link>
+            ) : (
+              <div key={title} className={className} aria-disabled="true">{content}</div>
+            );
+          })}
         </nav>
       </section>
       <Assistant />
