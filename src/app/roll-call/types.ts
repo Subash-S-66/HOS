@@ -17,6 +17,7 @@ export type Session = {
   section: Section;
   capacity: 20 | 25;
   opensAt: number;
+  phase: "Yet to start" | "In progress" | "Started" | "Ended";
   id: string;
   title: string;
   start: string;

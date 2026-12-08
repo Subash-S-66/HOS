@@ -382,6 +382,7 @@ export default function RollCallWorkspace({
                 <ul aria-label="Roll call events">
                   {choices.map((item) => (
                     <li className="session-row" key={item.id}>
+                      <div className="session-head">
                       <strong title={item.title}>{item.title}</strong>
                       <time dateTime={item.start}>
                         {displayDate(item.start)}
@@ -393,6 +394,16 @@ export default function RollCallWorkspace({
                       >
                         View
                       </button>
+                      </div>
+                      <div className="session-stats">
+                        <span>{item.rows.length}/{item.capacity} participants</span>
+                        <span>{item.phase}</span>
+                        {item.phase === "Ended" && Object.entries(statuses).map(([key, status]) => (
+                          <span key={key} className={key}>
+                            {item.rows.filter(row => row.status === key).length} {key === "played" ? "Played" : key === "signed" ? "Unmarked" : status.label}
+                          </span>
+                        ))}
+                      </div>
                     </li>
                   ))}
                 </ul>

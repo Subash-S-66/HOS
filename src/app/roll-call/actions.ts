@@ -17,6 +17,8 @@ import {
 type Source = {
   title: string;
   startsAt?: Date;
+  endsAt?: Date;
+  durationMinutes?: number;
   date: Date;
   archived?: boolean;
   hidden?: boolean;
@@ -58,6 +60,8 @@ async function readRegister(
         projection: {
           title: 1,
           startsAt: 1,
+          endsAt: 1,
+          durationMinutes: 1,
           date: 1,
           archived: 1,
           hidden: 1,
@@ -74,6 +78,7 @@ async function readRegister(
   ]);
   const names = new Map(directory.map((m) => [m._id, m.name]));
   const settings = new Map(records.map((r) => [String(r._id), r]));
+  const now = Date.now();
   function assemble(id: string, sheet?: Sheet, event?: Source): Session {
     const signup = new Map<string, string>();
     for (const p of event?.participants || []) {
@@ -91,6 +96,9 @@ async function readRegister(
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
     const start = sheet?.start ?? event?.startsAt ?? event!.date;
+    const duration = event?.endsAt
+      ? event.endsAt.getTime() - (event.startsAt ?? event.date).getTime()
+      : (event?.durationMinutes ?? 0) * 60_000;
     const opensAt = event
       ? participationOpensAt({
           ...event,
@@ -102,6 +110,9 @@ async function readRegister(
       id,
       capacity: sheet?.capacity ?? (event?.maxParticipants === 20 ? 20 : 25),
       opensAt,
+      phase: start.getTime() > now ? "Yet to start"
+        : event?.archived || (duration > 0 && now >= start.getTime() + duration) ? "Ended"
+        : duration > 0 ? "In progress" : "Started",
       section: sheet?.historySince
         ? "history"
         : event?.hidden
@@ -125,7 +136,6 @@ async function readRegister(
       .map((r) => assemble(String(r._id), r)),
   ].sort((a, b) => a.start.localeCompare(b.start));
   // An ended occurrence stays on the board until a newer signup window opens.
-  const now = Date.now();
   const opened = sessions
     .filter((s) => s.section === "upcoming" && s.opensAt <= now)
     .sort(
@@ -137,6 +147,9 @@ async function readRegister(
   const latest = opened[0]?.opensAt;
   for (const s of opened)
     s.section = s.opensAt === latest ? "current" : "history";
+  for (const session of sessions) {
+    if (session.phase === "Started" && session.section === "history") session.phase = "Ended";
+  }
   const superseded = opened.filter((s) => s.section === "history");
   if (superseded.length) {
     // Keep History stable if the newer event is subsequently removed or rescheduled.
