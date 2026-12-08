@@ -358,3 +358,81 @@
     gap: 8px 15px;
   }
 }
+
+.session-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.session-row strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-row time {
+  font-size: clamp(10px, 2.8vw, 14px);
+  color: var(--muted);
+}
+.session-row button {
+  min-height: 44px;
+}
+.session-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(640px, 96vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 3vw, 24px);
+  color: var(--paper);
+  background: #22231e;
+  border: 1px solid var(--rule);
+}
+.session-dialog::backdrop {
+  background: #080907cc;
+}
+.session-dialog h2 {
+  font: 600 28px/1.1 var(--display);
+  overflow-wrap: anywhere;
+}
+.session-dialog .directory,
+.roll-work > .directory {
+  margin-top: 18px;
+}
+.session-dialog .roster-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.session-dialog .roster-tile {
+  background: color-mix(in srgb, currentColor 38%, #141512);
+}
+.roster-tile.empty {
+  display: grid;
+  place-items: center;
+  background: #333532;
+}
+.empty {
+  color: #a7aaa5;
+}
+.session-dialog .tile-face {
+  padding: 3px;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  justify-content: safe center;
+}
+.session-dialog .tile-face strong {
+  font: 600 clamp(11px, 2.8vw, 16px)/1.1 var(--body, sans-serif);
+}
+.session-dialog .tile-status {
+  font-size: clamp(9px, 2vw, 12px);
+  line-height: 1.1;
+}
+.session-dialog .tile-face svg,
+.session-dialog .tile-status i {
+  display: none;
+}

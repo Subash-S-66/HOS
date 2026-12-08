@@ -32,40 +32,69 @@ export function AttendanceGrid({
   }
   return (
     <>
-      <ul className="roster-grid" aria-label="Participant attendance">
-        {session.rows.map((r) => {
-          const content = (
-            <>
-              <strong>{r.name}</strong>
-              <span className="tile-status">
-                <i />
-                {statuses[r.status].label}
-              </span>
-            </>
-          );
-          return (
-            <li key={r.key} className={"roster-tile " + r.status}>
-              {canEdit ? (
-                <button
-                  type="button"
-                  className="tile-face"
-                  aria-label={"Edit attendance for " + r.name}
-                  onClick={() => {
-                    setKey(r.key);
-                    setProblem("");
-                    dialog.current?.showModal();
-                  }}
-                >
-                  <Pencil size={13} aria-hidden />
-                  {content}
-                </button>
-              ) : (
-                <div className="tile-face">{content}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {[
+        session.rows.slice(0, session.capacity),
+        session.rows.slice(session.capacity),
+      ].map(
+        (rows, group) =>
+          (group === 0 || rows.length > 0) && (
+            <section key={group}>
+              {group === 1 && <h3>Additional participants ({rows.length})</h3>}
+              <ul
+                className="roster-grid"
+                aria-label={
+                  group ? "Additional participants" : "Participant attendance"
+                }
+              >
+                {rows.map((r) => {
+                  const content = (
+                    <>
+                      <strong>{r.name}</strong>
+                      <span className="tile-status">
+                        <i />
+                        {statuses[r.status].label}
+                      </span>
+                    </>
+                  );
+                  return (
+                    <li key={r.key} className={"roster-tile " + r.status}>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          className="tile-face"
+                          aria-label={"Edit attendance for " + r.name}
+                          onClick={() => {
+                            setKey(r.key);
+                            setProblem("");
+                            dialog.current?.showModal();
+                          }}
+                        >
+                          <Pencil size={13} aria-hidden />
+                          {content}
+                        </button>
+                      ) : (
+                        <div className="tile-face">{content}</div>
+                      )}
+                    </li>
+                  );
+                })}
+                {group === 0 &&
+                  Array.from(
+                    { length: session.capacity - rows.length },
+                    (_, index) => (
+                      <li
+                        key={index}
+                        className="roster-tile empty"
+                        aria-label="Empty place"
+                      >
+                        —
+                      </li>
+                    ),
+                  )}
+              </ul>
+            </section>
+          ),
+      )}
       {canEdit && (
         <dialog
           ref={dialog}
@@ -87,6 +116,7 @@ export function AttendanceGrid({
               <label>
                 Attendance for {row.name}
                 <select
+                  aria-label={"Attendance for " + row.name}
                   disabled={pending}
                   value={row.status}
                   onChange={(e) =>

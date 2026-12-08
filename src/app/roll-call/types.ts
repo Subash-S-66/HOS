@@ -15,6 +15,7 @@ export type Member = { key: string; name: string };
 export type Section = "current" | "upcoming" | "history" | "officer";
 export type Session = {
   section: Section;
+  capacity: 20 | 25;
   opensAt: number;
   id: string;
   title: string;
@@ -25,7 +26,13 @@ export type Session = {
 };
 export type Register = { sessions: Session[]; members: Member[] };
 export type Change =
-  | { kind: "create" | "edit"; id: string; title: string; start: string }
+  | {
+      kind: "create" | "edit";
+      id: string;
+      title: string;
+      start: string;
+      capacity: 20 | 25;
+    }
   | { kind: "members"; names: string[] }
   | { kind: "enroll"; id: string; keys: string[] }
   | { kind: "status"; id: string; key: string; status: Status }

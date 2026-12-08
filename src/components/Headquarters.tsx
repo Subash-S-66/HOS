@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Flag,
   Images,
+  Play,
   MessageSquare,
   Shield,
   Swords,
@@ -53,6 +54,11 @@ const stations = [
 ];
 export default function Home() {
   const { config } = useSiteConfig();
+  const socialStations = [
+    {title:"Discord",text:"Join the alliance on Discord.",href:config.discordUrl.trim(),image:"citadel",icon:MessageSquare},
+    {title:"YouTube",text:"Watch alliance videos.",href:config.youtubeUrl.trim(),image:"gallery",icon:Play},
+  ].filter(({href}) => /^https:\/\/[^/\s]+/i.test(href));
+  const destinations = [...stations, ...socialStations];
   return (
     <>
       <section className="citadel">
@@ -102,10 +108,10 @@ export default function Home() {
           </span>
           <h2>Command center</h2>
         </div>
-        <CommandWheel items={stations} />
+        <CommandWheel items={destinations.filter(item => item.title !== "Discord")} />
         <AllianceStandard />
         <nav className="command-portals" aria-label="Alliance destinations">
-          {stations.map(({title,text,href,image,icon:Icon}) => (
+          {destinations.map(({title,text,href,image,icon:Icon}) => (
             <Link key={href} href={href} className={"command-portal portal-"+image}
               target={href.startsWith("https:") ? "_blank" : undefined}
               rel={href.startsWith("https:") ? "noreferrer" : undefined}>

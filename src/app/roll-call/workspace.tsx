@@ -3,13 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
-import {
-  CalendarDays,
-  ChevronRight,
-  Plus,
-  RefreshCw,
-  Users,
-} from "lucide-react";
+import { ChevronRight, Plus, RefreshCw, Users } from "lucide-react";
 import { AttendanceGrid } from "./attendance-grid";
 import { changeRegister, loadRegister } from "./actions";
 import {
@@ -44,6 +38,7 @@ function SessionForm({
 }) {
   const [title, setTitle] = useState(session?.title || "");
   const [start, setStart] = useState(session ? localDate(session.start) : "");
+  const [capacity, setCapacity] = useState<20 | 25>(session?.capacity ?? 25);
   const [id] = useState(
     () => session?.id || crypto.randomUUID().replaceAll("-", "").slice(0, 24),
   );
@@ -54,6 +49,7 @@ function SessionForm({
         {
           kind: session ? "edit" : "create",
           id,
+          capacity,
           title,
           start: new Date(start).toISOString(),
         },
@@ -87,6 +83,16 @@ function SessionForm({
           value={start}
           onChange={(e) => setStart(e.target.value)}
         />
+      </label>
+      <label>
+        Maximum participants
+        <select
+          value={capacity}
+          onChange={(e) => setCapacity(e.target.value === "20" ? 20 : 25)}
+        >
+          <option value={20}>20 participants</option>
+          <option value={25}>25 participants</option>
+        </select>
       </label>
       <div className="roll-buttons">
         <button className="gold-button">Save session</button>
@@ -166,6 +172,10 @@ function Directory({
                 <input
                   type="checkbox"
                   checked={picked.includes(m.key)}
+                  disabled={
+                    !picked.includes(m.key) &&
+                    selection.length >= session.capacity - enlisted.size
+                  }
                   onChange={(e) =>
                     setPicked(
                       e.target.checked
@@ -187,7 +197,10 @@ function Directory({
           </div>
           <button
             className="gold-button"
-            disabled={!selection.length}
+            disabled={
+              !selection.length ||
+              selection.length > session.capacity - enlisted.size
+            }
             onClick={async () => {
               if (
                 await apply(
@@ -215,7 +228,7 @@ export default function RollCallWorkspace({
   canEdit: boolean;
 }) {
   const [data, setData] = useState<Register>();
-  const [selected, setSelected] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
   const [pinned, setPinned] = useState(requested);
   const [section, setSection] = useState<Section>("current");
   const [mode, setMode] = useState<"view" | "edit" | "create">("view");
@@ -281,8 +294,11 @@ export default function RollCallWorkspace({
   const tab = pinnedSession?.section ?? section;
   const choices = data?.sessions.filter((s) => s.section === tab) ?? [];
   if (tab === "history") choices.reverse();
-  const active =
-    pinnedSession ?? choices.find((s) => s.id === selected) ?? choices[0];
+  const active = pinnedSession;
+  const showDetails = !!active && mode !== "create";
+  useEffect(() => {
+    if (showDetails && !dialog.current?.open) dialog.current?.showModal();
+  }, [showDetails]);
   const sections: [Section, string][] = [
     ["current", "Current"],
     ["history", "History"],
@@ -292,7 +308,6 @@ export default function RollCallWorkspace({
     sections.push(["officer", "Hidden"]);
   const chooseTab = (value: Section) => {
     setSection(value);
-    setSelected("");
     setPinned("");
     setMode("view");
     setNotice("");
@@ -327,27 +342,6 @@ export default function RollCallWorkspace({
             ))}
           </nav>
           <div className="roll-tools">
-            {choices.length > 0 && (
-              <label>
-                {tab === "history" ? "Open a past roster" : "Session"}
-                <select
-                  value={active?.id ?? ""}
-                  onChange={(e) => {
-                    setSelected(e.target.value);
-                    setPinned("");
-                    setSection(tab);
-                    setMode("view");
-                    setNotice("");
-                  }}
-                >
-                  {choices.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title} · {displayDate(s.start)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             {canEdit ? (
               <button
                 className="ghost-button"
@@ -374,106 +368,117 @@ export default function RollCallWorkspace({
               <RefreshCw size={16} />
             </button>
           </div>
-          <div className={canEdit ? "roll-columns" : "roll-public"}>
-            <div>
-              {canEdit && (mode === "create" || (mode === "edit" && active)) ? (
-                <SessionForm
-                  key={mode + active?.id}
-                  session={mode === "edit" ? active : undefined}
-                  apply={apply}
-                  done={(id) => {
-                    if (id) setPinned(id);
-                    setMode("view");
-                  }}
-                />
-              ) : active ? (
-                <section className="roll-panel">
-                  <div className="roster-heading">
-                    <div>
-                      <p className="eyeline">
-                        {active.linked ? "Linked event" : "Manual session"}
-                        {active.section === "history" && " · History"}
-                      </p>
-                      <h2>{active.title}</h2>
-                      <p>
-                        <CalendarDays size={14} /> {displayDate(active.start)}
-                      </p>
-                    </div>
-                    {canEdit && (
+          {canEdit && mode === "create" ? (
+            <SessionForm
+              apply={apply}
+              done={(id) => {
+                setPinned(id);
+                setMode("view");
+              }}
+            />
+          ) : (
+            <>
+              {choices.length ? (
+                <ul aria-label="Roll call events">
+                  {choices.map((item) => (
+                    <li className="session-row" key={item.id}>
+                      <strong title={item.title}>{item.title}</strong>
+                      <time dateTime={item.start}>
+                        {displayDate(item.start)}
+                      </time>
                       <button
-                        onClick={() => {
-                          setPinned(active.id);
-                          setMode("edit");
-                        }}
+                        className="ghost-button"
+                        aria-label={"View " + item.title}
+                        onClick={() => setPinned(item.id)}
                       >
-                        Edit session
+                        View
                       </button>
-                    )}
-                  </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No {tab === "history" ? "past" : tab} rosters yet.</p>
+              )}
+              {canEdit && !active && <Directory data={data} apply={apply} />}
+            </>
+          )}
+          {active && showDetails && (
+            <dialog
+              ref={dialog}
+              className="session-dialog"
+              aria-labelledby="session-title"
+              onClose={(event) => {
+                if (event.target !== event.currentTarget) return;
+                setSection(active.section);
+                setPinned("");
+                setMode("view");
+              }}
+            >
+              <header className="roster-heading">
+                <div>
+                  <p>
+                    {active.linked ? "Linked event" : "Manual session"} ·{" "}
+                    {displayDate(active.start)}
+                  </p>
+                  <h2 id="session-title">{active.title}</h2>
+                </div>
+                <button onClick={() => dialog.current?.close()}>Close</button>
+              </header>
+              {error && <p role="alert">{error}</p>}
+              {notice && <p role="status">{notice}</p>}
+              {canEdit && mode === "edit" ? (
+                <SessionForm
+                  session={active}
+                  apply={apply}
+                  done={() => setMode("view")}
+                />
+              ) : (
+                <>
                   <div className="roll-summary">
-                    {Object.entries(statuses).map(([key, s]) => (
+                    {Object.entries(statuses).map(([key, status]) => (
                       <span className={"status-label " + key} key={key}>
                         <i />
                         {
                           active.rows.filter((r) => r.status === key).length
                         }{" "}
-                        {s.label}
+                        {status.label}
                       </span>
                     ))}
+                    <span className="status-label empty">
+                      <i />
+                      {Math.max(0, active.capacity - active.rows.length)} Empty
+                    </span>
                   </div>
-                  <h3>
-                    Attendance roster <small>({active.rows.length})</small>
-                  </h3>
-                  {active.rows.length ? (
-                    <AttendanceGrid
-                      key={active.id}
-                      session={active}
-                      canEdit={canEdit}
-                      apply={apply}
-                    />
-                  ) : (
-                    <p>
-                      {canEdit
-                        ? "Pick saved members to start the roster."
-                        : "No participants yet."}
-                      {active.linked &&
-                        " Signups from Events appear here automatically."}
-                    </p>
+                  {canEdit && (
+                    <button
+                      className="ghost-button"
+                      onClick={() => setMode("edit")}
+                    >
+                      Edit session
+                    </button>
                   )}
+                  <AttendanceGrid
+                    session={active}
+                    canEdit={canEdit}
+                    apply={apply}
+                  />
                   {active.linked && (
                     <Link href="/events" className="roll-link">
                       Open alliance Events <ChevronRight size={15} />
                     </Link>
                   )}
-                </section>
-              ) : (
-                <section className="roll-panel">
-                  <h2>
-                    {tab === "history"
-                      ? "No past rosters yet"
-                      : tab === "upcoming"
-                        ? "No upcoming sessions"
-                        : "No current roster"}
-                  </h2>
-                  <p>
-                    {tab === "history"
-                      ? "The current roster moves here when the next signup opens."
-                      : tab === "upcoming"
-                        ? "Scheduled sessions appear here before their signup opens."
-                        : "The roster appears here when signups open or a manual session starts."}
-                  </p>
-                </section>
+                  {canEdit && (
+                    <Directory
+                      key={active.id}
+                      data={data}
+                      session={active}
+                      apply={apply}
+                    />
+                  )}
+                </>
               )}
-            </div>
-            {canEdit && mode !== "create" && (
-              <Directory
-                key={active?.id}
-                data={data}
-                session={active}
-                apply={apply}
-              />
-            )}
-          </div>
+            </dialog>
+          )}
         </fieldset>
       )}
     </>

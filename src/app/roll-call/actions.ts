@@ -23,12 +23,14 @@ type Source = {
   createdAt?: Date;
   votingEnabled?: boolean;
   votingStartsBeforeDays?: number;
+  maxParticipants?: number;
   participants?: { gameName: string }[];
 };
 type Sheet = {
   historySince?: Date;
   title?: string;
   start?: Date;
+  capacity?: 20 | 25;
   standalone?: boolean;
   manual?: Record<string, string>;
   outcomes?: Record<string, Status>;
@@ -63,6 +65,7 @@ async function readRegister(
           votingEnabled: 1,
           votingStartsBeforeDays: 1,
           "participants.gameName": 1,
+          maxParticipants: 1,
         },
       })
       .toArray(),
@@ -97,6 +100,7 @@ async function readRegister(
       : start.getTime();
     return {
       id,
+      capacity: sheet?.capacity ?? (event?.maxParticipants === 20 ? 20 : 25),
       opensAt,
       section: sheet?.historySince
         ? "history"
@@ -214,6 +218,7 @@ export async function changeRegister(
           startsAt: 1,
           date: 1,
           "participants.gameName": 1,
+          maxParticipants: 1,
         },
       },
     ),
@@ -221,6 +226,28 @@ export async function changeRegister(
   ]);
   if (change.kind !== "create" && !source && !sheet?.standalone)
     return { error: "This session could not be found." };
+  const rosterKeys = new Set(Object.keys(sheet?.manual ?? {}));
+  for (const participant of source?.participants ?? []) {
+    if (participant.gameName?.trim())
+      rosterKeys.add(identify(participant.gameName));
+  }
+  // A competing admin must refresh before applying a stale roster or capacity.
+  const snapshot = {
+    _id,
+    manual: sheet?.manual ?? { $exists: false },
+    capacity: sheet?.capacity ?? { $exists: false },
+  };
+  async function updateSheet(update: import("mongodb").UpdateFilter<Sheet>) {
+    await db.sheets.updateOne(
+      { _id },
+      { $setOnInsert: { _id } },
+      { upsert: true },
+    );
+    const result = await db.sheets.updateOne(snapshot, update);
+    return result.matchedCount
+      ? {}
+      : { error: "The roster changed. Refresh and try again." };
+  }
   if (change.kind === "create" || change.kind === "edit") {
     if (
       typeof change.title !== "string" ||
@@ -230,7 +257,17 @@ export async function changeRegister(
       !Number.isFinite(Date.parse(change.start))
     )
       return { error: "Enter a title and a valid local date and time." };
+    if (change.capacity !== 20 && change.capacity !== 25)
+      return { error: "Choose 20 or 25 participants." };
+    if (
+      change.kind === "edit" &&
+      change.capacity < rosterKeys.size &&
+      change.capacity <
+        (sheet?.capacity ?? (source?.maxParticipants === 20 ? 20 : 25))
+    )
+      return { error: "Remove participants before reducing the board size." };
     const fields = {
+      capacity: change.capacity,
       title: change.title.trim(),
       start: new Date(change.start),
     };
@@ -246,19 +283,19 @@ export async function changeRegister(
       const update: {
         $set?: Partial<Sheet>;
         $unset?: { title?: ""; start?: "" };
-      } = {};
+      } = { $set: { capacity: fields.capacity } };
       const originalStart = source.startsAt ?? source.date;
       if (fields.title === source.title) update.$unset = { title: "" };
-      else update.$set = { title: fields.title };
+      else update.$set = { ...update.$set, title: fields.title };
       if (
         Math.floor(fields.start.getTime() / 60000) ===
         Math.floor(originalStart.getTime() / 60000)
       )
         update.$unset = { ...update.$unset, start: "" };
       else update.$set = { ...update.$set, start: fields.start };
-      await db.sheets.updateOne({ _id }, update, { upsert: true });
+      return updateSheet(update);
     } else {
-      await db.sheets.updateOne({ _id }, { $set: fields }, { upsert: true });
+      return updateSheet({ $set: fields });
     }
     return {};
   }
@@ -277,15 +314,16 @@ export async function changeRegister(
       return {
         error: "A selected member is unavailable. Refresh the directory.",
       };
+    for (const pick of picks) rosterKeys.add(pick.key);
+    if (
+      rosterKeys.size >
+      (sheet?.capacity ?? (source?.maxParticipants === 20 ? 20 : 25))
+    )
+      return { error: "The selected members exceed the available places." };
     await saveMembers(db, picks);
-    await db.sheets.updateOne(
-      { _id },
-      {
-        $set: Object.fromEntries(picks.map((m) => ["manual." + m.key, m.name])),
-      },
-      { upsert: true },
-    );
-    return {};
+    return updateSheet({
+      $set: Object.fromEntries(picks.map((m) => ["manual." + m.key, m.name])),
+    });
   }
   if (change.kind !== "status" && change.kind !== "remove")
     return { error: "Unknown attendance change." };

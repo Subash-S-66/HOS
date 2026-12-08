@@ -3,15 +3,18 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
 
+const idleSpeed = .0025;
+const holdDelay = 250;
+const stepDuration = 550;
+
 type Destination = {title:string; href:string; icon:LucideIcon};
 export default function CommandWheel({items}:{items:Destination[]}) {
   const track=useRef<HTMLDivElement>(null);
   const angle=useRef(0);
   const direction=useRef(1);
-  const velocity=useRef(.0025);
+  const velocity=useRef(idleSpeed);
   const pressedAt=useRef<number|null>(null);
   const lastTap=useRef<number|null>(null);
-  const holdDelay=250;
   function cancelPress(){
     pressedAt.current=null;
     lastTap.current=null;
@@ -36,8 +39,9 @@ export default function CommandWheel({items}:{items:Destination[]}) {
       let moving=false;
       if(selected===null){
         if(!motion.matches){
-          const holding=pressedAt.current!==null && time-pressedAt.current>=holdDelay;
-          const target=direction.current*(holding ? .006 : .0025);
+          const held = pressedAt.current === null ? 0 : time - pressedAt.current;
+          const multiplier = held < holdDelay ? 1 : Math.min(5, 2 + Math.floor((held - holdDelay) / stepDuration));
+          const target = direction.current * idleSpeed * multiplier;
           velocity.current+=(target-velocity.current)*(1-Math.exp(-dt/300));
           angle.current+=dt*velocity.current;
           moving=true;
@@ -59,7 +63,7 @@ export default function CommandWheel({items}:{items:Destination[]}) {
     return ()=>{observer.disconnect();cancelAnimationFrame(frame);motion.removeEventListener("change",wake);document.removeEventListener("visibilitychange",wake);};
   },[selected,items.length]);
   return <nav className="wheel-panel" aria-label="Alliance navigation wheel">
-    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter. Tap HOS to reset, hold to speed up, or double-tap to reverse.</p>
+    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter. Tap HOS to reset, hold to speed up to 5×, or double-tap to reverse.</p>
     <div className="wheel-frame"><div ref={track} className="wheel-track">
       <button
         type="button"
