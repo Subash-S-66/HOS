@@ -40,7 +40,7 @@ const svs = Array.from({ length: 10 }, (_, index) => {
 
 export const defaultSiteConfig: SiteConfig = {
   title: "House Of Spanking", banner: "Power through unity · Server 1895",
-  youtubeUrl: "", discordUrl: "", primaryColor: "#00f3ff",
+  youtubeUrl: "", discordUrl: "", primaryColor: "#e3aa70",
   footer: "House Of Spanking · Server 1895", galleryUploadsPer10Min: 2, svsHistory: svs,
   recruitmentEmailSenderName: "HOS Recruitment",
   recruitmentEmailReceiver: "",
@@ -54,7 +54,7 @@ export const defaultSiteConfig: SiteConfig = {
 };
 
 export const emptySiteConfig: SiteConfig = {
-  title: "", banner: "", youtubeUrl: "", discordUrl: "", primaryColor: "#00f3ff",
+  title: "", banner: "", youtubeUrl: "", discordUrl: "", primaryColor: "#e3aa70",
   footer: "", galleryUploadsPer10Min: 2, tools: [], svsHistory: [],
   recruitmentEmailSenderName: "", recruitmentEmailReceiver: "",
   recruitmentEmailLimitPer30Min: 2, chatMessagesLimitPerMin: 30,

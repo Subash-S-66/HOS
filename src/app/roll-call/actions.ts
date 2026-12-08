@@ -1,0 +1,269 @@
+"use server";
+
+import { memberKey as identify } from "../../../server/roll-call-members.mjs";
+import mongoose from "mongoose";
+import { getAdminSession } from "@/lib/auth";
+import connectToDatabase from "@/lib/db";
+import {
+  statuses,
+  type Change,
+  type Member,
+  type Register,
+  type Session,
+  type Status,
+} from "./types";
+
+type Source = {
+  title: string;
+  startsAt?: Date;
+  date: Date;
+  archived?: boolean;
+  participants?: { gameName: string }[];
+};
+type Sheet = {
+  title?: string;
+  start?: Date;
+  standalone?: boolean;
+  manual?: Record<string, string>;
+  outcomes?: Record<string, Status>;
+};
+const validKey = (key: unknown): key is string =>
+  typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
+async function collections() {
+  if (!(await getAdminSession())) throw new Error("Sign in to open Roll Call.");
+  await connectToDatabase();
+  const db = mongoose.connection.db!;
+  return {
+    events: db.collection<Source>("events"),
+    sheets: db.collection<Sheet>("rollcalls"),
+    members: db.collection<{ _id: string; name: string }>("rollcallmembers"),
+  };
+}
+type Collections = Awaited<ReturnType<typeof collections>>;
+
+async function readRegister({
+  events,
+  sheets,
+  members,
+}: Collections): Promise<Register> {
+  const [sources, records, directory] = await Promise.all([
+    events
+      .find(
+        {},
+        {
+          projection: {
+            title: 1,
+            startsAt: 1,
+            date: 1,
+            archived: 1,
+            "participants.gameName": 1,
+          },
+        },
+      )
+      .toArray(),
+    sheets.find().toArray(),
+    members.find().toArray(),
+  ]);
+  const names = new Map(directory.map((m) => [m._id, m.name]));
+  const settings = new Map(records.map((r) => [String(r._id), r]));
+  function assemble(id: string, sheet?: Sheet, event?: Source): Session {
+    const signup = new Map<string, string>();
+    for (const p of event?.participants || []) {
+      if (p.gameName?.trim())
+        signup.set(identify(p.gameName), p.gameName.trim());
+    }
+    const roster = new Map([...Object.entries(sheet?.manual || {}), ...signup]);
+    const rows = Array.from(roster, ([key, name]) => {
+      if (!names.has(key)) names.set(key, name);
+      return {
+        key,
+        name,
+        source: signup.has(key),
+        status: sheet?.outcomes?.[key] || ("signed" as Status),
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      id,
+      linked: !!event,
+      archived: !!event?.archived,
+      title: sheet?.title ?? event!.title,
+      start: (sheet?.start ?? event?.startsAt ?? event!.date).toISOString(),
+      rows,
+    };
+  }
+  const sessions = [
+    ...sources.map((e) =>
+      assemble(String(e._id), settings.get(String(e._id)), e),
+    ),
+    ...records
+      .filter((r) => r.standalone)
+      .map((r) => assemble(String(r._id), r)),
+  ].sort((a, b) => a.start.localeCompare(b.start));
+  return {
+    sessions,
+    members: Array.from(names, ([key, name]) => ({ key, name })).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+  };
+}
+
+export async function loadRegister() {
+  return readRegister(await collections());
+}
+
+async function saveMembers(db: Collections, list: Member[]) {
+  // Upsert by normalized game name so retries and overlapping imports converge.
+  await db.members.bulkWrite(
+    list.map(({ key, name }) => ({
+      updateOne: {
+        filter: { _id: key },
+        update: { $setOnInsert: { name } },
+        upsert: true,
+      },
+    })),
+    { ordered: false },
+  );
+}
+
+export async function changeRegister(
+  change: Change,
+): Promise<{ error?: string }> {
+  const db = await collections();
+  if (!change || typeof change !== "object")
+    return { error: "Invalid Roll Call request." };
+  if (change.kind === "members") {
+    if (
+      !Array.isArray(change.names) ||
+      !change.names.length ||
+      change.names.length > 200
+    )
+      return { error: "Add between 1 and 200 names at once." };
+    const list = new Map<string, string>();
+    for (const raw of change.names) {
+      if (typeof raw !== "string" || !raw.trim() || raw.trim().length > 40)
+        return { error: "Each game name must be between 1 and 40 characters." };
+      const key = identify(raw);
+      if (!list.has(key)) list.set(key, raw.trim());
+    }
+    await saveMembers(
+      db,
+      Array.from(list, ([key, name]) => ({ key, name })),
+    );
+    return {};
+  }
+  if (typeof change.id !== "string" || !/^[a-f0-9]{24}$/.test(change.id))
+    return { error: "Choose a valid session." };
+  const _id = new mongoose.Types.ObjectId(change.id);
+  const [source, sheet] = await Promise.all([
+    db.events.findOne(
+      { _id },
+      {
+        projection: {
+          title: 1,
+          startsAt: 1,
+          date: 1,
+          "participants.gameName": 1,
+        },
+      },
+    ),
+    db.sheets.findOne({ _id }),
+  ]);
+  if (change.kind !== "create" && !source && !sheet?.standalone)
+    return { error: "This session could not be found." };
+  if (change.kind === "create" || change.kind === "edit") {
+    if (
+      typeof change.title !== "string" ||
+      !change.title.trim() ||
+      change.title.trim().length > 120 ||
+      typeof change.start !== "string" ||
+      !Number.isFinite(Date.parse(change.start))
+    )
+      return { error: "Enter a title and a valid local date and time." };
+    const fields = {
+      title: change.title.trim(),
+      start: new Date(change.start),
+    };
+    if (change.kind === "create") {
+      if (source) return { error: "This ID belongs to an alliance event." };
+      await db.sheets.updateOne(
+        { _id },
+        { $setOnInsert: { ...fields, standalone: true } },
+        { upsert: true },
+      );
+    } else if (source) {
+      // Fields matching the source keep following future edits on the Events page.
+      const update: {
+        $set?: Partial<Sheet>;
+        $unset?: { title?: ""; start?: "" };
+      } = {};
+      const originalStart = source.startsAt ?? source.date;
+      if (fields.title === source.title) update.$unset = { title: "" };
+      else update.$set = { title: fields.title };
+      if (
+        Math.floor(fields.start.getTime() / 60000) ===
+        Math.floor(originalStart.getTime() / 60000)
+      )
+        update.$unset = { ...update.$unset, start: "" };
+      else update.$set = { ...update.$set, start: fields.start };
+      await db.sheets.updateOne({ _id }, update, { upsert: true });
+    } else {
+      await db.sheets.updateOne({ _id }, { $set: fields }, { upsert: true });
+    }
+    return {};
+  }
+  if (change.kind === "enroll") {
+    if (
+      !Array.isArray(change.keys) ||
+      !change.keys.length ||
+      change.keys.length > 200 ||
+      !change.keys.every(validKey)
+    )
+      return { error: "Select between 1 and 200 saved members." };
+    const { members } = await readRegister(db);
+    const selected = new Set(change.keys);
+    const picks = members.filter((m) => selected.has(m.key));
+    if (picks.length !== selected.size)
+      return {
+        error: "A selected member is unavailable. Refresh the directory.",
+      };
+    await saveMembers(db, picks);
+    await db.sheets.updateOne(
+      { _id },
+      {
+        $set: Object.fromEntries(picks.map((m) => ["manual." + m.key, m.name])),
+      },
+      { upsert: true },
+    );
+    return {};
+  }
+  if (change.kind !== "status" && change.kind !== "remove")
+    return { error: "Unknown attendance change." };
+  if (!validKey(change.key)) return { error: "Choose a roster member." };
+  const signed = source?.participants?.some(
+    (p) => p.gameName && identify(p.gameName) === change.key,
+  );
+  if (!signed && !sheet?.manual?.[change.key])
+    return { error: "This member has left the roster." };
+  if (change.kind === "remove") {
+    if (signed) return { error: "This signup is managed on the Events page." };
+    await db.sheets.updateOne(
+      { _id },
+      {
+        $unset: {
+          ["manual." + change.key]: "",
+          ["outcomes." + change.key]: "",
+        },
+      },
+    );
+  } else {
+    if (typeof change.status !== "string" || !Object.hasOwn(statuses, change.status))
+      return { error: "Choose a valid attendance status." };
+    const result = await db.sheets.updateOne(
+      signed ? { _id } : { _id, ["manual." + change.key]: { $exists: true } },
+      { $set: { ["outcomes." + change.key]: change.status } },
+      { upsert: Boolean(signed) },
+    );
+    if (!result.matchedCount && !result.upsertedCount) return { error: "This member has left the roster." };
+  }
+  return {};
+}

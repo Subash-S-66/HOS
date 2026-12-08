@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectToDatabase from "@/lib/db";
 import Event from "@/models/Event";
+import { rememberSignup } from "../../../../../../server/roll-call-members.mjs";
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       else event.participants.push({ participantId, gameName: name });
     }
     await event.save();
+    if (action === "join") await rememberSignup(Event.db.db, gameName);
     const value = event.toObject();
     return NextResponse.json({ ...value, participants: (value.participants as Array<{ gameName: string }>).map(({ gameName }) => ({ gameName })) });
   } catch {

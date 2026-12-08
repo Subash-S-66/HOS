@@ -12,8 +12,10 @@ const eventParticipantSchema = new Schema({ participantId: { type: String, requi
 const eventSchema = new Schema({ title: { type: String, required: true, trim: true, maxlength: 120 }, description: { type: String, maxlength: 1000 }, startsAt: { type: Date, required: true, index: true }, date: { type: Date, default: function() { return this.startsAt; } }, endsAt: { type: Date, required: true, index: true }, timezone: { type: String, default: 'America/New_York' }, hidden: { type: Boolean, default: false, index: true }, votingEnabled: { type: Boolean, default: false }, votingStartsBeforeDays: { type: Number, default: -1 }, votingEndsBeforeMinutes: { type: Number, default: 0 }, createDelayDays: { type: Number, default: 0 }, maxParticipants: { type: Number, default: null }, color: { type: String, default: '#00f3ff' }, participants: { type: [eventParticipantSchema], default: [] }, recurrenceDays: { type: Number, default: null }, nextOccurrenceCreated: { type: Boolean, default: false } }, opts);
 // Next.js development reloads can retain a compiled model. Add new event
 // paths to that cached model too, so strict mode never rejects this feature.
+eventSchema.add({ archived: { type: Boolean, default: false } });
 const cachedEvent = mongoose.models.Event;
 if (cachedEvent) cachedEvent.schema.add({
+  archived: { type: Boolean, default: false },
   date: { type: Date, default: function() { return this.startsAt; } },
   endsAt: { type: Date, required: true, index: true },
   votingEnabled: { type: Boolean, default: false },

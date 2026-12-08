@@ -1,5 +1,6 @@
 "use client";
 
+import { MotionConfig } from "framer-motion";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { emptySiteConfig, type SiteConfig } from "@/lib/site-config";
 import { api } from "@/lib/api";
@@ -77,7 +78,7 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
         youtubeUrl: settings.youtubeLink ?? "",
         discordUrl: settings.discordLink ?? "",
         footer: settings.footer ?? "",
-        primaryColor: settings.primaryColor ?? "#00f3ff",
+        primaryColor: settings.primaryColor ?? "#e3aa70",
         galleryUploadsPer10Min: Number(settings.galleryUploadsPer10Min ?? 2),
         recruitmentEmailSenderName: settings.recruitmentEmailSenderName ?? "",
         recruitmentEmailReceiver: settings.recruitmentEmailReceiver ?? "",
@@ -112,24 +113,25 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshConfig();
+    void refreshConfig().catch(() => {});
   }, [refreshConfig]);
 
   useEffect(() => {
     const root = document.documentElement;
-    const rgb = hexToRgb(config.primaryColor);
-    root.style.setProperty("--color-hos-red", config.primaryColor);
-    root.style.setProperty("--color-panel-border", `${config.primaryColor}55`);
-    root.style.setProperty("--color-neon-blue", config.primaryColor);
+    const accent = config.primaryColor;
+    const rgb = hexToRgb(accent);
+    root.style.setProperty("--color-hos-red", accent);
+    root.style.setProperty("--color-panel-border", `${accent}55`);
+    root.style.setProperty("--color-neon-blue", accent);
     root.style.setProperty("--theme-rgb", rgb);
-    root.style.setProperty("--theme-primary", config.primaryColor);
+    root.style.setProperty("--theme-primary", accent);
   }, [config.primaryColor]);
 
   const updateConfig = (next: SiteConfig) => {
     setConfig(next);
   };
 
-  return <SiteContext.Provider value={{ config, isLoading, updateConfig, refreshConfig }}>{children}</SiteContext.Provider>;
+  return <SiteContext.Provider value={{ config, isLoading, updateConfig, refreshConfig }}><MotionConfig reducedMotion="user">{children}</MotionConfig></SiteContext.Provider>;
 }
 
 export const useSiteConfig = () => useContext(SiteContext);

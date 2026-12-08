@@ -7,6 +7,7 @@ export interface IEvent {
   startsAt?: Date; // Mapped to date for compatibility
   endsAt: Date;
   hidden: boolean;
+  archived?: boolean;
   votingEnabled: boolean;
   votingStartsBeforeDays?: number;
   votingEndsBeforeMinutes?: number;
@@ -30,6 +31,7 @@ const EventSchema = new Schema<IEvent>({
   startsAt: { type: Date, default: function(this: any) { return this.date; } },
   endsAt: { type: Date, required: true },
   hidden: { type: Boolean, default: false },
+  archived: { type: Boolean, default: false },
   votingEnabled: { type: Boolean, default: false },
   votingStartsBeforeDays: { type: Number, default: -1 },
   votingEndsBeforeMinutes: { type: Number, default: 0 },

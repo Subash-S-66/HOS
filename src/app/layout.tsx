@@ -1,25 +1,18 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import "@fontsource/barlow/latin-400.css";
+import "@fontsource/barlow/latin-600.css";
+import "@fontsource/cormorant-garamond/latin-600.css";
+import "@fontsource/cormorant-garamond/latin-600-italic.css";
 import "./globals.css";
-import Loading from "@/components/Loading";
-import ThreeBackgroundWrapper from "@/components/ThreeBackgroundWrapper";
 import { SiteProvider } from "@/components/SiteProvider";
 import SiteHeader from "@/components/SiteHeader";
 import PageBackButton from "@/components/PageBackButton";
 import SiteFooter from "@/components/SiteFooter";
 import GlobalNotifications from "@/components/GlobalNotifications";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.evonyhos1895.me";
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -144,6 +137,9 @@ export default function RootLayout({
     publisher: {
       "@type": "Organization",
       name: "House of Spanking (HOS)",
+      url: SITE_URL,
+      alternateName: ["HOS", "HOS Evony"],
+      sameAs: ["https://svs.info/server/1895/alliance/hos"],
       logo: {
         "@type": "ImageObject",
         url: `${SITE_URL}/brand/hos-crest.png`,
@@ -161,7 +157,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
+      className="h-full antialiased dark"
     >
       <head>
         {/* JSON-LD: WebSite schema for Google Sitelinks */}
@@ -170,23 +166,15 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
         />
         {/* Preconnect to external resources for performance */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://res.cloudinary.com" />
         {/* Theme color for mobile browsers */}
-        <meta name="theme-color" content="#dc2626" />
+        <meta name="theme-color" content="#12120f" />
         <meta name="color-scheme" content="dark" />
         {/* Geo tags to help local/game server discovery */}
         <meta name="application-name" content="HOS — Evony Server 1895" />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground relative selection:bg-hos-red selection:text-white">
-        {/* Global 3D Background */}
-        <div className="fixed inset-0 z-0 pointer-events-none">
-          <ThreeBackgroundWrapper />
-        </div>
-
-        {/* Main Content Layer */}
         <SiteProvider>
-          <Loading />
           <SiteHeader />
           <PageBackButton />
           <main className="relative z-10 flex-1 flex flex-col">{children}</main>

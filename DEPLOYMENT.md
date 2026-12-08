@@ -70,3 +70,9 @@ Make sure to set these variables on your deployed backend host:
 Ensure you've tested locally that:
 * The `.gitignore` prevents logs (`*.log`) and local environment files (`.env.local`, `.env`) from leaking to your public repo.
 * Both `npm run build` and `npm run dev` compile successfully.
+
+### Roll Call
+
+Set `MONGODB_URI` on both the Next.js host and the Express host to the same alliance database. Roll Call uses the existing Next.js administrator session and reads signup names directly from the Events collection. The frontend also needs its existing `JWT_SECRET`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` for officer sign-in. Deploy both components to retain completed recurring occurrences in attendance history.
+
+Officers can open `/roll-call` from the main navigation or from an event card. Manual sessions and reusable members are saved in MongoDB. Event-linked sessions follow the source title, date, and signups. Editing the Roll Call title or time customizes its attendance sheet. Game names are matched without regard to capitalization.

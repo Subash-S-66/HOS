@@ -32,8 +32,8 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/events/[id
     }
 
     await connectToDatabase();
-    const event = await Event.findByIdAndUpdate(
-      id,
+    const event = await Event.findOneAndUpdate(
+      { _id: id, archived: { $ne: true } },
       {
         title,
         description,
@@ -66,7 +66,7 @@ export async function DELETE(_req: NextRequest, ctx: RouteContext<"/api/events/[
   try {
     const { id } = await ctx.params;
     await connectToDatabase();
-    const event = await Event.findByIdAndDelete(id);
+    const event = await Event.findOneAndUpdate({ _id: id, archived: { $ne: true } }, { $set: { hidden: true, archived: true, nextOccurrenceCreated: true } });
     return event
       ? new NextResponse(null, { status: 204 })
       : NextResponse.json({ message: "Event not found" }, { status: 404 });

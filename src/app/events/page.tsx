@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, Clock, Users, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
 import { api } from "@/lib/api";
 import { EventCountdown, ParticipationCountdown } from "@/components/EventCountdown";
 import { PageLoader } from "@/components/PageLoader";
@@ -244,6 +245,7 @@ export default function Page() {
                      )}
                   </>
                 )}
+                <Link href={'/roll-call?event='+event._id} onClick={e=>e.stopPropagation()} className="mt-4 inline-flex text-sm text-hos-red underline underline-offset-4">Open Roll Call ↗</Link>
               </article>
             );
           })}
@@ -271,7 +273,7 @@ export default function Page() {
               className="glass-panel w-full max-w-sm rounded-2xl p-5"
             >
               <h2 className="text-lg font-bold text-white">Participate in {joinEvent.title}</h2>
-              <p className="mt-2 text-sm text-zinc-400">Enter your in-game name. It is saved only in this browser for future events.</p>
+              <p className="mt-2 text-sm text-zinc-400">Enter your in-game name. Your name appears on the event roster and in officer attendance records.</p>
               <input autoFocus required maxLength={40} value={gameName} onChange={(e) => setGameName(e.target.value)} className="mt-4 w-full rounded-lg border border-white/10 bg-black/35 px-3 py-2 text-white outline-none focus:border-neon-blue" placeholder="In-game name" />
               {participationError && <p className="mt-2 text-xs text-red-300">{participationError}</p>}
               <div className="mt-4 flex justify-end gap-2">

@@ -1,60 +1,116 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Shield, X } from "lucide-react";
-import { useState } from "react";
-import { useSiteConfig } from "@/components/SiteProvider";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Menu, Shield, Swords, X } from "lucide-react";
+import { useSiteConfig } from "./SiteProvider";
+
+const primary = [
+  ["Headquarters", "/"],
+  ["Events", "/events"],
+  ["Roll Call", "/roll-call"],
+  ["Gallery", "/gallery"],
+];
 
 export default function SiteHeader() {
   const pathname = usePathname();
-  if (pathname.startsWith("/admin")) return null;
-
   const { config } = useSiteConfig();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  const allLinks = [
-    { title: "Home", href: "/" },
-    { title: "Tools", href: "/tools" },
-    { title: "Events", href: "/events" },
-    { title: "Chat", href: "/chat" },
-    { title: "Gallery", href: "/gallery" },
-    ...(config.youtubeUrl ? [{ title: "YouTube", href: config.youtubeUrl, external: true }] : []),
-    { title: "Join HOS", href: "/join" },
-    { title: "Members", href: "https://svs.info/server/1895/alliance/hos", external: true },
-    { title: "SVS History", href: "/svs-history" },
-    ...(config.discordUrl ? [{ title: "Discord", href: config.discordUrl, external: true }] : []),
-  ];
-
-  const navigationLinks = (mobile = false) => allLinks.map((link) => {
-    const external = "external" in link ? Boolean(link.external) : link.href.startsWith("http");
-    const active = !external && pathname === link.href;
-    return <Link key={link.title} href={link.href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined} onClick={() => setMenuOpen(false)} className={`${mobile ? "rounded-xl px-4 py-3 text-sm" : "rounded-lg px-3 py-2 text-xs"} shrink-0 font-bold uppercase tracking-wider transition hover:bg-white/10 hover:text-white ${active ? "bg-white/10 text-white" : "text-zinc-400"}`}>{link.title}</Link>;
-  });
-
+  const [open, setOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!header.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        toggle.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  if (pathname.startsWith("/admin")) return null;
+  const extra = [
+    ["Tools", "/tools"],
+    ["Chat", "/chat"],
+    ["Members", "https://svs.info/server/1895/alliance/hos"],
+    ["SVS History", "/svs-history"],
+    ["Join HOS", "/join"],
+    ["Discord", config.discordUrl],
+    ["YouTube", config.youtubeUrl],
+  ].filter(([, href]) => href);
+  function navLink([title, href]: string[]) {
+    return (
+      <Link
+        key={href}
+        href={href}
+        onClick={() => setOpen(false)}
+        aria-current={pathname === href ? "page" : undefined}
+        target={href.startsWith("https:") ? "_blank" : undefined}
+        rel={href.startsWith("https:") ? "noreferrer" : undefined}
+      >
+        {title}
+      </Link>
+    );
+  }
   return (
-    <header className="fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-5">
-      <div className="glass-panel mx-auto flex h-14 max-w-7xl items-center gap-3 rounded-2xl px-3 sm:h-16 sm:px-4">
-        <Link href="/" aria-label="House of Spanking home" className="flex shrink-0 items-center gap-2" onClick={() => setMenuOpen(false)}>
-          <Image src="/brand/hos-crest.png" alt="HOS crest" width={48} height={48} priority className="h-10 w-10 rounded-lg object-cover object-center sm:h-12 sm:w-12" />
-          <span className="text-xs font-black tracking-[.18em] text-white sm:text-base xl:text-lg">HOS</span>
+    <header className="hq-header" ref={header}>
+      <div className="hq-bar">
+        <Link
+          href="/"
+          className="hq-brand"
+          onClick={() => setOpen(false)}
+          aria-label="HOS headquarters"
+        >
+          <span className="hq-sigil">
+            <Swords size={25} strokeWidth={1.45} />
+          </span>
+          <strong>HOS</strong>
+          <span className="hq-brand-sub">Alliance HQ</span>
         </Link>
-
-        <nav aria-label="Primary navigation" className="hidden min-w-0 flex-1 items-center justify-end gap-1 xl:flex">
-          {navigationLinks()}
-          <Link href="/admin/login" className="ml-1 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-black uppercase tracking-wider text-red-400 transition hover:bg-white/10 hover:text-red-300"><Shield size={15} />Admin</Link>
+        <nav className="hq-primary" aria-label="Main navigation">
+          {primary.map(navLink)}
         </nav>
-
-        <div className="ml-auto flex items-center gap-2 xl:hidden">
-          <Link href="/admin/login" aria-label="Admin login" className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-black uppercase tracking-wider text-red-400 transition hover:bg-white/10 hover:text-red-300"><Shield size={15} />Admin</Link>
-          <button type="button" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="grid h-9 w-9 place-items-center rounded-lg border border-white/15 bg-black/30 text-white transition hover:bg-white/10">
-            {menuOpen ? <X size={19} /> : <Menu size={21} />}
-          </button>
-        </div>
+        <button
+          ref={toggle}
+          className="hq-menu"
+          aria-label="Alliance navigation"
+          aria-expanded={open}
+          aria-controls="alliance-links"
+          onClick={() => setOpen(!open)}
+        >
+          <span>Explore</span>
+          {open ? (
+            <X size={16} />
+          ) : (
+            <>
+              <ChevronDown className="wide-icon" size={15} />
+              <Menu className="mobile-icon" size={21} />
+            </>
+          )}
+        </button>
+        <Link href="/admin/login" className="hq-admin">
+          <Shield size={14} /> Admin
+        </Link>
+        {open && (
+          <nav
+            id="alliance-links"
+            className="hq-popover"
+            aria-label="Alliance directory"
+          >
+            <div className="hq-mobile-links">{primary.map(navLink)}</div>
+            {extra.map(navLink)}
+          </nav>
+        )}
       </div>
-
-      {menuOpen && <nav aria-label="Mobile navigation" className="glass-panel mx-auto mt-2 grid max-w-7xl grid-cols-2 gap-1 rounded-2xl p-2 shadow-2xl sm:grid-cols-3 xl:hidden">{navigationLinks(true)}</nav>}
     </header>
   );
 }

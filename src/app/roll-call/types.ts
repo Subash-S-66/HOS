@@ -1,0 +1,29 @@
+export const statuses = {
+  signed: {
+    label: "Signed up",
+    meaning: "On the roster, awaiting attendance.",
+  },
+  played: {
+    label: "Playing / played",
+    meaning: "Took the field for this event.",
+  },
+  absent: { label: "No-show", meaning: "Signed up and did not play." },
+  afk: { label: "AFK", meaning: "Joined play, then went inactive." },
+} as const;
+export type Status = keyof typeof statuses;
+export type Member = { key: string; name: string };
+export type Session = {
+  id: string;
+  title: string;
+  start: string;
+  linked: boolean;
+  archived: boolean;
+  rows: (Member & { status: Status; source: boolean })[];
+};
+export type Register = { sessions: Session[]; members: Member[] };
+export type Change =
+  | { kind: "create" | "edit"; id: string; title: string; start: string }
+  | { kind: "members"; names: string[] }
+  | { kind: "enroll"; id: string; keys: string[] }
+  | { kind: "status"; id: string; key: string; status: Status }
+  | { kind: "remove"; id: string; key: string };

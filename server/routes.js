@@ -74,8 +74,9 @@ const createDueRecurringEvents = async (now = new Date()) => {
     }
     const claimed = await Event.findOneAndUpdate(
       { _id: candidate._id, nextOccurrenceCreated: { $ne: true } },
-      { $set: { nextOccurrenceCreated: true } },
-      { returnDocument: 'after' },
+      { $set: { nextOccurrenceCreated: true, hidden: true, archived: true } },
+      // Copy the original visibility to the new occurrence and retain the old roster.
+      { returnDocument: 'before' },
     ).lean();
     if (!claimed) continue;
     const duration = Math.max(60_000, new Date(claimed.endsAt).getTime() - new Date(claimed.startsAt).getTime());
@@ -100,9 +101,8 @@ const createDueRecurringEvents = async (now = new Date()) => {
         recurrenceDays: claimed.recurrenceDays,
         participants: [],
       });
-      await Event.findByIdAndDelete(claimed._id);
     } catch (error) {
-      await Event.findByIdAndUpdate(claimed._id, { $set: { nextOccurrenceCreated: false } });
+      await Event.findByIdAndUpdate(claimed._id, { $set: { nextOccurrenceCreated: false, archived: false, hidden: claimed.hidden } });
       throw error;
     }
   }
@@ -686,7 +686,7 @@ router.patch(
   asyncRoute(async (req, res) => {
     const allowedFields = ['title', 'description', 'hidden', 'startsAt', 'date', 'durationMinutes', 'votingEnabled', 'recurrenceDays', 'votingStartsBeforeDays', 'votingEndsBeforeMinutes', 'createDelayDays', 'color', 'maxParticipants'];
     const patch = Object.fromEntries(Object.entries(req.body).filter(([key]) => allowedFields.includes(key)));
-    const existing = await Event.findById(req.params.id);
+    const existing = await Event.findOne({ _id: req.params.id, archived: { $ne: true } });
     if (!existing) return res.status(404).json({ error: 'Event not found' });
     const startsAt = patch.startsAt || patch.date || existing.startsAt;
     const startDate = new Date(startsAt);
@@ -726,7 +726,8 @@ router.patch(
     patch.startsAt = startDate;
     patch.date = startDate;
     patch.endsAt = new Date(startDate.getTime() + durationMinutes * 60_000);
-    const item = await Event.findByIdAndUpdate(req.params.id, { $set: patch }, { returnDocument: 'after', runValidators: true });
+    const item = await Event.findOneAndUpdate({ _id: req.params.id, archived: { $ne: true } }, { $set: patch }, { returnDocument: 'after', runValidators: true });
+    if (!item) return res.status(404).json({ error: 'Event not found' });
     res.json(publicEvent(item));
   }),
 );
@@ -777,6 +778,10 @@ router.post(
       }
     }
     if (!updated) return res.status(409).json({ error: 'Event participation changed. Please try again.' });
+    if (action === 'join') {
+      const { rememberSignup } = await import('./roll-call-members.mjs');
+      await rememberSignup(Event.db.db, gameName);
+    }
     res.json(publicEvent(updated));
   }),
 );
@@ -788,7 +793,7 @@ router.delete(
   [param('id').isMongoId()],
   validate,
   asyncRoute(async (req, res) => {
-    await Event.findByIdAndDelete(req.params.id);
+    await Event.updateOne({ _id: req.params.id }, { $set: { hidden: true, archived: true, nextOccurrenceCreated: true } });
     res.status(204).end();
   }),
 );

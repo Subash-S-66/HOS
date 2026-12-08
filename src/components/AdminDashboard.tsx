@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import type { Icon as LucideIcon } from "lucide-react";
 import {
   BarChart3,
@@ -1136,6 +1137,7 @@ export default function AdminDashboard({ username }: { username: string }) {
             <p className="mt-1 text-xs text-zinc-500">Signed in as {username}</p>
           </div>
           <nav className="mt-3 space-y-1">
+            <Link href="/roll-call" className="block px-3 py-2 text-sm text-hos-red">Open Roll Call ↗</Link>
             {sections.map(({ name, icon: Icon }) => (
               <button
                 onClick={() => setActive(name)}
@@ -1187,6 +1189,7 @@ export default function AdminDashboard({ username }: { username: string }) {
           </div>
           <p className="mb-3 px-2 text-xs text-zinc-500">Signed in as {username}</p>
           <nav className="space-y-1">
+            <Link href="/roll-call" className="block px-3 py-2 text-sm text-hos-red">Open Roll Call ↗</Link>
             {sections.map(({ name, icon: Icon }) => (
               <button
                 onClick={() => {

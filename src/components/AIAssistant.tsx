@@ -131,15 +131,10 @@ export default function AIAssistant() {
         onClick={() => setIsOpen(true)}
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
-        className="fixed bottom-6 right-6 z-40 h-16 w-16 overflow-hidden rounded-full border-2 border-neon-purple bg-neon-purple/20 shadow-[0_0_20px_#bc13fe]"
+        className="hq-assistant"
         aria-label="Open AI Assistant"
       >
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
-          className="absolute -inset-0.5 rounded-full border-[3px] border-transparent border-b-neon-blue border-t-neon-blue opacity-70"
-        />
-        <MessageSquare className="relative z-10 mx-auto h-8 w-8 text-neon-purple transition-colors group-hover:text-white" />
+        <MessageSquare size={19} /> <span>HOS AI</span>
       </motion.button>
 
       <AnimatePresence>
