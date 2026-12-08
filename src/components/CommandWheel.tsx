@@ -5,7 +5,7 @@ import type { LucideIcon } from "lucide-react";
 
 const idleSpeed = .0025;
 const holdDelay = 250;
-const stepDuration = 550;
+const stepDuration = 180;
 
 type Destination = {title:string; href:string; icon:LucideIcon};
 export default function CommandWheel({items}:{items:Destination[]}) {
@@ -40,7 +40,7 @@ export default function CommandWheel({items}:{items:Destination[]}) {
       if(selected===null){
         if(!motion.matches){
           const held = pressedAt.current === null ? 0 : time - pressedAt.current;
-          const multiplier = held < holdDelay ? 1 : Math.min(5, 2 + Math.floor((held - holdDelay) / stepDuration));
+          const multiplier = held < holdDelay ? 1 : Math.min(15, 2 + Math.floor((held - holdDelay) / stepDuration));
           const target = direction.current * idleSpeed * multiplier;
           velocity.current+=(target-velocity.current)*(1-Math.exp(-dt/300));
           angle.current+=dt*velocity.current;
@@ -63,13 +63,13 @@ export default function CommandWheel({items}:{items:Destination[]}) {
     return ()=>{observer.disconnect();cancelAnimationFrame(frame);motion.removeEventListener("change",wake);document.removeEventListener("visibilitychange",wake);};
   },[selected,items.length]);
   return <nav className="wheel-panel" aria-label="Alliance navigation wheel">
-    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter. Tap HOS to reset, hold to speed up to 5×, or double-tap to reverse.</p>
+    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter. Tap HOS to reset, hold to speed up, or double-tap to reverse.</p>
     <div className="wheel-frame"><div ref={track} className="wheel-track">
       <button
         type="button"
         className="wheel-hub"
         aria-label="Reset alliance compass"
-        style={{touchAction:"manipulation",userSelect:"none",WebkitTouchCallout:"none"}}
+        style={{touchAction:"none",userSelect:"none",WebkitTouchCallout:"none"}}
         onPointerDown={e=>{
           if(!e.isPrimary || e.button!==0)return;
           e.currentTarget.setPointerCapture(e.pointerId);
