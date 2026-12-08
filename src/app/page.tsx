@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
+import CommandWheel from "@/components/CommandWheel";
 import AllianceStandard from "@/components/AllianceStandard";
 import CitadelCamera from "@/components/CitadelCamera";
 import { useSiteConfig } from "@/components/SiteProvider";
@@ -100,7 +101,7 @@ export default function Home() {
       <section id="command" className="hq-width hq-section">
         <div className="section-cap">
           <span className="eyeline">
-            <span /> Alliance operations
+            Alliance operations
           </span>
           <h2>Command center</h2>
         </div>
@@ -119,6 +120,7 @@ export default function Home() {
             </Link>
           ))}
         </nav>
+        <CommandWheel items={stations} />
       </section>
       <Assistant />
     </>

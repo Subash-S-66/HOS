@@ -30,9 +30,12 @@ async function clothTexture() {
     ctx.lineTo(x, 768);
     ctx.stroke();
   }
-  ctx.globalCompositeOperation = "lighten";
-  ctx.drawImage(crest, 46, 112, 420, 420);
-  ctx.globalCompositeOperation = "source-over";
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(256, 346, 241, 247, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(crest, 15, 99, 482, 494);
+  ctx.restore();
   ctx.fillStyle = "#edc78c";
   ctx.textAlign = "center";
   ctx.font = "21px Georgia";

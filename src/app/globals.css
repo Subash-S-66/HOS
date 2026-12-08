@@ -898,3 +898,17 @@ main > main h1 {
 @keyframes seal-turn{from{transform:rotateY(-160deg)}to{transform:rotateY(0)}}
 @keyframes roster-stamp{0%{transform:scale(1.35) rotate(-14deg)}65%{transform:scale(.92)}100%{transform:scale(1)}}
 @media(max-width:700px){.command-portals{grid-template-columns:1fr;gap:10px}.command-portal{padding:16px 24px 16px 18px;min-height:108px;gap:22px}}
+.flag-expand{position:absolute;right:8px;top:8px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:#231e19da;color:var(--gold);border:1px solid #806747;}
+.flag-full[open]{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;background:#211d18;color:var(--paper);}
+.flag-full .flag-exhibit{height:100%;margin:0;display:grid;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;padding:max(20px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));}
+.flag-full .standard-stage{grid-area:auto;height:100%;}.flag-full .standard-controls{justify-items:center;}
+body:has(.flag-full[open]){overflow:hidden}
+.wheel-panel{margin-top:26px;padding:28px 6px 12px;text-align:center;border:1px solid #5b4a35;background:radial-gradient(ellipse at center,#353027,#171815 70%);}
+.wheel-panel h2{font:600 clamp(34px,5vw,55px)/1 var(--display)}.wheel-panel p{color:var(--muted);font-size:14px;margin:10px auto;}
+.wheel-frame{width:min(100%,540px);margin:auto;padding:56px clamp(49px,8vw,70px) 65px;}
+.wheel-track{--bearing:0deg;position:relative;aspect-ratio:1;border:1px solid #8f7954;border-radius:50%;container-type:inline-size;}
+.wheel-hub{position:absolute;inset:34%;border:1px solid #c29b69;border-radius:50%;background:#181815 url('/brand/standard-crest.webp') center/cover;box-shadow:0 0 0 9px #b994590d,0 0 36px #c2964826;}
+.wheel-node{--a:calc(var(--bearing) + var(--slot));position:absolute;top:50%;left:50%;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:1px solid #897654;background:#292820;color:#dac5a3;transform:translate(-50%,-50%) rotate(var(--a)) translateY(-50cqw) rotate(calc(-1 * var(--a)));touch-action:manipulation;}
+.wheel-node span{position:absolute;top:100%;margin-top:3px;width:82px;font-size:12px;font-weight:600;line-height:1.05;text-shadow:0 1px 4px #000;}
+.wheel-node[data-selected=true]{z-index:1;color:#fff3d9;background:#845321;border:2px solid #ffe5ae;box-shadow:0 0 18px #ffbb554f;}
+@media(max-width:410px){.wheel-frame{padding-inline:44px}.wheel-node span{width:70px}}

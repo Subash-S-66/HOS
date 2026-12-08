@@ -1,0 +1,45 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { LucideIcon } from "lucide-react";
+
+type Destination = {title:string; href:string; icon:LucideIcon};
+export default function CommandWheel({items}:{items:Destination[]}) {
+  const track=useRef<HTMLDivElement>(null);
+  const angle=useRef(0);
+  const [selected,select]=useState<number|null>(null);
+  useEffect(()=>{
+    const el=track.current!;
+    const motion=matchMedia("(prefers-reduced-motion: reduce)");
+    let frame=0, last=0, visible=false;
+    const step=(time:number)=>{
+      frame=0;
+      if(!visible || document.hidden)return;
+      const dt=last?Math.min(time-last,64):16;last=time;
+      let moving=false;
+      if(selected===null){
+        if(!motion.matches){angle.current+=dt*.0025;moving=true;}
+      }else{
+        const target=-selected*360/items.length;
+        const delta=((target-angle.current)%360+540)%360-180;
+        moving=!motion.matches && Math.abs(delta)>.06;
+        angle.current+=moving?delta*(1-Math.exp(-dt/155)):delta;
+      }
+      angle.current%=360;
+      el.style.setProperty("--bearing",angle.current+"deg");
+      if(moving)frame=requestAnimationFrame(step);
+    };
+    function wake(){cancelAnimationFrame(frame);last=0;frame=requestAnimationFrame(step);}
+    const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake();});
+    observer.observe(el);motion.addEventListener("change",wake);document.addEventListener("visibilitychange",wake);
+    return ()=>{observer.disconnect();cancelAnimationFrame(frame);motion.removeEventListener("change",wake);document.removeEventListener("visibilitychange",wake);};
+  },[selected,items.length]);
+  return <nav className="wheel-panel" aria-label="Alliance navigation wheel">
+    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter.</p>
+    <div className="wheel-frame"><div ref={track} className="wheel-track">
+      <div className="wheel-hub" aria-hidden="true"/>
+      {items.map(({title,href,icon:Icon},i)=><Link key={href} href={href} target={href.startsWith("https:")?"_blank":undefined} rel={href.startsWith("https:")?"noreferrer":undefined} className="wheel-node" data-selected={selected===i} style={{"--slot":i*360/items.length+"deg"} as CSSProperties} onClick={e=>{if(selected!==i && !e.ctrlKey && !e.metaKey && !e.shiftKey){e.preventDefault();select(i);}}}><Icon size={19}/><span>{title}</span></Link>)}
+    </div></div>
+    <div className="sr-only" role="status">{selected!==null && items[selected].title+" selected. Activate again to enter."}</div>
+  </nav>;
+}

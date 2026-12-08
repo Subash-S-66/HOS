@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 import type { StandardScene } from "./standard-scene";
 
-export default function AllianceStandard() {
+export default function AllianceStandard({expanded=false}:{expanded?:boolean}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [opened,setOpened]=useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const scene = useRef<StandardScene | null>(null);
   const [rendering, setRendering] = useState<"loading" | "ready" | "poster">(
@@ -52,13 +54,12 @@ export default function AllianceStandard() {
   }, []);
 
   return (
-    <section className="flag-exhibit" aria-labelledby="standard-title">
+    <section className="flag-exhibit" aria-label="Alliance standard">
       <div className="standard-caption">
         <p className="eyeline">
-          <span />
           House of Spanking
         </p>
-        <h2 id="standard-title">Alliance standard</h2>
+        <h2>Alliance standard</h2>
       </div>
       <div
         className="standard-stage"
@@ -86,13 +87,7 @@ export default function AllianceStandard() {
               >
                 <ChevronLeft />
               </button>
-              <button
-                type="button"
-                aria-label="Reset view"
-                onClick={() => scene.current?.reset()}
-              >
-                <RotateCcw size={17} />
-              </button>
+
               <button
                 type="button"
                 aria-label="Rotate right"
@@ -110,6 +105,10 @@ export default function AllianceStandard() {
           </span>
         )}
       </div>
+      {expanded ? <button className="flag-expand" aria-label="Close fullscreen" onClick={e=>e.currentTarget.closest("dialog")?.close()}><X size={18}/></button> : <>
+        <button className="flag-expand" aria-label="View flag fullscreen" onClick={()=>{dialog.current?.showModal();setOpened(true);}}><Maximize2 size={18}/></button>
+        <dialog ref={dialog} className="flag-full" aria-label="Fullscreen alliance standard" onClose={()=>setOpened(false)}>{opened && <AllianceStandard expanded/>}</dialog>
+      </>}
     </section>
   );
 }
