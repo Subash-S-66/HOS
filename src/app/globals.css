@@ -912,3 +912,11 @@ body:has(.flag-full[open]){overflow:hidden}
 .wheel-node span{position:absolute;top:100%;margin-top:3px;width:82px;font-size:12px;font-weight:600;line-height:1.05;text-shadow:0 1px 4px #000;}
 .wheel-node[data-selected=true]{z-index:1;color:#fff3d9;background:#845321;border:2px solid #ffe5ae;box-shadow:0 0 18px #ffbb554f;}
 @media(max-width:410px){.wheel-frame{padding-inline:44px}.wheel-node span{width:70px}}
+
+#command > .wheel-panel {margin:0 0 18px;}
+.flag-exhibit .standard-poster {background:url("/brand/woven-standard.webp") center/100% 100% no-repeat;border:0;}
+@media(max-width:700px) and (orientation:portrait){
+  .flag-exhibit:not(.flag-full .flag-exhibit){grid-template-columns:1fr;padding:22px 16px;text-align:center;}
+  .flag-exhibit:not(.flag-full .flag-exhibit) .standard-stage{grid-area:auto;height:310px;}
+  .flag-exhibit:not(.flag-full .flag-exhibit) :is(.standard-controls,.eyeline){justify-content:center;justify-items:center;}
+}

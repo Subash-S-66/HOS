@@ -7,62 +7,13 @@ export type StandardScene = {
   dispose: () => void;
 };
 
-// Paint the official crest into the weave so the device only uploads one cloth texture.
-async function clothTexture() {
-  const crest = new Image();
-  crest.src = "/brand/standard-crest.webp";
-  await crest.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 768;
-  const ctx = canvas.getContext("2d")!;
-  const dye = ctx.createLinearGradient(0, 0, 512, 768);
-  dye.addColorStop(0, "#e33348");
-  dye.addColorStop(0.54, "#ab132f");
-  dye.addColorStop(1, "#800e29");
-  ctx.fillStyle = dye;
-  ctx.fillRect(0, 0, 512, 768);
-  ctx.strokeStyle = "#ffcd67";
-  ctx.lineWidth = 4;
-  for (const x of [19, 29, 483, 493]) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 768);
-    ctx.stroke();
-  }
-  ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(256, 346, 241, 247, 0, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.drawImage(crest, 15, 99, 482, 494);
-  ctx.restore();
-  ctx.fillStyle = "#edc78c";
-  ctx.textAlign = "center";
-  ctx.font = "21px Georgia";
-  ctx.fillText("S E R V E R   1 8 9 5", 256, 602);
-  ctx.strokeStyle = "rgba(245,217,164,.055)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let i = 0; i < 768; i += 3) {
-    ctx.moveTo(0, i);
-    ctx.lineTo(512, i);
-  }
-  for (let i = 0; i < 512; i += 3) {
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 768);
-  }
-  ctx.stroke();
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 export async function createStandardScene(
   host: HTMLDivElement,
   motion: MediaQueryList,
   onLost: () => void,
 ): Promise<StandardScene> {
-  const texture = await clothTexture();
+  const texture = await new THREE.TextureLoader().loadAsync("/brand/woven-standard.webp");
+  texture.colorSpace = THREE.SRGBColorSpace;
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -91,7 +42,7 @@ export async function createStandardScene(
   scene.environment = lightMap.texture;
   generator.dispose();
   room.dispose();
-  const sunlight = new THREE.DirectionalLight(0xffe3af, 3.1);
+  const sunlight = new THREE.DirectionalLight(0xffe9cb, 2.1);
   sunlight.position.set(-3, 4, 4);
   scene.add(sunlight);
   const edge = new THREE.DirectionalLight(0x99b7ea, 2.4);

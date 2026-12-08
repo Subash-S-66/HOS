@@ -105,6 +105,7 @@ export default function Home() {
           </span>
           <h2>Command center</h2>
         </div>
+        <CommandWheel items={stations} />
         <AllianceStandard />
         <nav className="command-portals" aria-label="Alliance destinations">
           {stations.map(({title,text,href,image,icon:Icon}) => (
@@ -120,7 +121,6 @@ export default function Home() {
             </Link>
           ))}
         </nav>
-        <CommandWheel items={stations} />
       </section>
       <Assistant />
     </>
