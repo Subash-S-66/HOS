@@ -103,25 +103,6 @@ export default function Home() {
               Join the alliance <ArrowUpRight size={15} />
             </Link>
           </div>
-          <nav className="hero-socials" aria-label="Alliance social channels">
-            {socials.map(({ title, image, href }) => {
-              const label = (
-                <>
-                  <Image src={"/brand/" + image + ".svg"} width={24} height={24} alt="" />
-                  {title}
-                </>
-              );
-              return href ? (
-                <a key={title} className="ghost-button" href={href} target="_blank" rel="noreferrer">
-                  {label}<ArrowUpRight size={15} />
-                </a>
-              ) : (
-                <span key={title} className="ghost-button" aria-disabled="true">
-                  {label}<small>Link pending</small>
-                </span>
-              );
-            })}
-          </nav>
         </div>
 
         <a

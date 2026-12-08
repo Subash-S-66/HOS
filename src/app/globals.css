@@ -921,22 +921,3 @@ body:has(.flag-full[open]){overflow:hidden}
   .flag-exhibit:not(.flag-full .flag-exhibit) .standard-stage{grid-area:auto;height:310px;}
   .flag-exhibit:not(.flag-full .flag-exhibit) :is(.standard-controls,.eyeline){justify-content:center;justify-items:center;}
 }
-
-.hero-socials {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 12px;
-}
-.hero-socials .ghost-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-}
-.hero-socials small {
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: normal;
-  text-transform: none;
-}
