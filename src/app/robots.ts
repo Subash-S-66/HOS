@@ -25,7 +25,6 @@ export default function robots(): MetadataRoute.Robots {
         // /api routes are server-side only and not meaningful to index.
         disallow: [
           "/api/",
-          "/_next/",
           "/loading-preview",
         ],
       },

@@ -245,7 +245,8 @@ main h2 {
   margin: 23px 0 24px;
 }
 .hero-body h1 em {
-  color: #efc49c;
+  color: #ff6669;
+  text-shadow: 0 2px 12px #230508;
   font-weight: 600;
 }
 .hero-description {

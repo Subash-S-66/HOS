@@ -10,83 +10,20 @@ import PageBackButton from "@/components/PageBackButton";
 import SiteFooter from "@/components/SiteFooter";
 import GlobalNotifications from "@/components/GlobalNotifications";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.evonyhos1895.me";
+import { siteUrl } from "@/lib/search-pages";
+
+const SITE_URL = siteUrl.origin;
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
 
-  title: {
-    default: "HOS | House of Spanking — Evony Server 1895",
-    template: "%s | HOS Evony Server 1895",
-  },
-
-  description:
-    "Official headquarters of House of Spanking (HOS) — the premier alliance on Evony: The King's Return, Server 1895. Join our community, track alliance events, browse the gallery, and stay connected with the strongest alliance on Server 1895.",
-
-  keywords: [
-    // Primary brand terms
-    "HOS",
-    "House of Spanking",
-    "House of Spanking Evony",
-    // Server-specific
-    "Evony Server 1895",
-    "Server 1895 HOS",
-    "Server 1895 Evony",
-    "evony server 1895 alliance",
-    "Evony alliance 1895",
-    "1895 Evony",
-    // Game context
-    "Evony The King's Return alliance",
-    "Evony HOS alliance",
-    "HOS alliance Evony",
-    "HOS Evony",
-    // Action terms people search for
-    "join Evony Server 1895",
-    "best alliance Evony 1895",
-    "Evony 1895 events",
-    "evony 1895 battlefield",
-    "evony 1895 SVS",
-    "evony alliance headquarters",
-  ],
-
+  title: { default: "HOS · Evony Server 1895", template: "%s | HOS Evony Server 1895" },
   authors: [{ name: "HOS Leadership", url: SITE_URL }],
   creator: "House of Spanking (HOS)",
   publisher: "House of Spanking (HOS)",
   category: "Gaming",
-
-  openGraph: {
-    type: "website",
-    locale: "en_US",
-    url: SITE_URL,
-    siteName: "HOS — Evony Server 1895",
-    title: "House of Spanking (HOS) | Official Evony Server 1895 Alliance HQ",
-    description:
-      "Official HQ of House of Spanking (HOS) — the dominant alliance on Evony Server 1895. Track events, join the alliance, browse our gallery, and connect with our community.",
-    images: [
-      {
-        url: `${SITE_URL}/brand/og-banner.png`,
-        width: 1200,
-        height: 630,
-        alt: "House of Spanking (HOS) — Official Alliance Headquarters on Evony Server 1895",
-      },
-      {
-        url: `${SITE_URL}/brand/hos-crest.png`,
-        width: 512,
-        height: 512,
-        alt: "HOS Alliance Crest — House of Spanking Evony Server 1895",
-      },
-    ],
-  },
-
-  twitter: {
-    card: "summary_large_image",
-    title: "HOS | House of Spanking — Evony Server 1895",
-    description:
-      "Official HQ of House of Spanking — the dominant Evony alliance on Server 1895. Events, gallery, tools & community.",
-    images: [`${SITE_URL}/brand/og-banner.png`],
-  },
 
   robots: {
     index: true,
@@ -100,10 +37,6 @@ export const metadata: Metadata = {
       "max-snippet": -1,
       "max-video-preview": -1,
     },
-  },
-
-  alternates: {
-    canonical: SITE_URL,
   },
 
   icons: {
@@ -125,7 +58,6 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // JSON-LD: WebSite schema — enables Google Sitelinks Search Box
   const websiteJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -133,7 +65,7 @@ export default function RootLayout({
     alternateName: ["HOS", "HOS Evony 1895", "evonyhos1895"],
     url: SITE_URL,
     description:
-      "Official headquarters of House of Spanking (HOS), the premier alliance on Evony Server 1895.",
+      "Official headquarters of House of Spanking (HOS), an alliance on Evony Server 1895.",
     publisher: {
       "@type": "Organization",
       name: "House of Spanking (HOS)",
@@ -146,11 +78,6 @@ export default function RootLayout({
         width: 512,
         height: 512,
       },
-    },
-    potentialAction: {
-      "@type": "SearchAction",
-      target: `${SITE_URL}/events?q={search_term_string}`,
-      "query-input": "required name=search_term_string",
     },
   };
 
