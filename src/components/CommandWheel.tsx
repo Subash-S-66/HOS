@@ -5,7 +5,8 @@ import type { LucideIcon } from "lucide-react";
 
 const idleSpeed = .0025;
 const holdDelay = 250;
-const stepDuration = 180;
+const fullSpeedHoldMs = 9000;
+const maxMultiplier = 100;
 
 type Destination = {title:string; href:string; icon:LucideIcon};
 export default function CommandWheel({items}:{items:Destination[]}) {
@@ -40,9 +41,11 @@ export default function CommandWheel({items}:{items:Destination[]}) {
       if(selected===null){
         if(!motion.matches){
           const held = pressedAt.current === null ? 0 : time - pressedAt.current;
-          const multiplier = held < holdDelay ? 1 : Math.min(15, 2 + Math.floor((held - holdDelay) / stepDuration));
+          const progress = Math.min(1, Math.max(0, (held - holdDelay) / (fullSpeedHoldMs - holdDelay)));
+          const multiplier = 1 + (maxMultiplier - 1) * progress;
           const target = direction.current * idleSpeed * multiplier;
-          velocity.current+=(target-velocity.current)*(1-Math.exp(-dt/300));
+          if (progress === 1) velocity.current = target;
+          else velocity.current += (target - velocity.current) * (1 - Math.exp(-dt/300));
           angle.current+=dt*velocity.current;
           moving=true;
         }
