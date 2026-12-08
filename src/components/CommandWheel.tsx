@@ -35,9 +35,14 @@ export default function CommandWheel({items}:{items:Destination[]}) {
     return ()=>{observer.disconnect();cancelAnimationFrame(frame);motion.removeEventListener("change",wake);document.removeEventListener("visibilitychange",wake);};
   },[selected,items.length]);
   return <nav className="wheel-panel" aria-label="Alliance navigation wheel">
-    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter.</p>
+    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter. Tap HOS to reset.</p>
     <div className="wheel-frame"><div ref={track} className="wheel-track">
-      <div className="wheel-hub" aria-hidden="true"/>
+      <button
+        type="button"
+        className="wheel-hub"
+        aria-label="Reset alliance compass"
+        onClick={() => select(null)}
+      />
       {items.map(({title,href,icon:Icon},i)=><Link key={href} href={href} target={href.startsWith("https:")?"_blank":undefined} rel={href.startsWith("https:")?"noreferrer":undefined} className="wheel-node" data-selected={selected===i} style={{"--slot":i*360/items.length+"deg"} as CSSProperties} onClick={e=>{if(selected!==i && !e.ctrlKey && !e.metaKey && !e.shiftKey){e.preventDefault();select(i);}}}><Icon size={19}/><span>{title}</span></Link>)}
     </div></div>
     <div className="sr-only" role="status">{selected!==null && items[selected].title+" selected. Activate again to enter."}</div>
