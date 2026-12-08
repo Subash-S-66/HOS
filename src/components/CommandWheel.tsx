@@ -7,6 +7,23 @@ type Destination = {title:string; href:string; icon:LucideIcon};
 export default function CommandWheel({items}:{items:Destination[]}) {
   const track=useRef<HTMLDivElement>(null);
   const angle=useRef(0);
+  const direction=useRef(1);
+  const velocity=useRef(.0025);
+  const pressedAt=useRef<number|null>(null);
+  const lastTap=useRef<number|null>(null);
+  const holdDelay=250;
+  function cancelPress(){
+    pressedAt.current=null;
+    lastTap.current=null;
+  }
+  useEffect(()=>{
+    window.addEventListener("blur",cancelPress);
+    document.addEventListener("visibilitychange",cancelPress);
+    return ()=>{
+      window.removeEventListener("blur",cancelPress);
+      document.removeEventListener("visibilitychange",cancelPress);
+    };
+  },[]);
   const [selected,select]=useState<number|null>(null);
   useEffect(()=>{
     const el=track.current!;
@@ -18,8 +35,15 @@ export default function CommandWheel({items}:{items:Destination[]}) {
       const dt=last?Math.min(time-last,64):16;last=time;
       let moving=false;
       if(selected===null){
-        if(!motion.matches){angle.current+=dt*.0025;moving=true;}
+        if(!motion.matches){
+          const holding=pressedAt.current!==null && time-pressedAt.current>=holdDelay;
+          const target=direction.current*(holding ? .006 : .0025);
+          velocity.current+=(target-velocity.current)*(1-Math.exp(-dt/300));
+          angle.current+=dt*velocity.current;
+          moving=true;
+        }
       }else{
+        velocity.current=0;
         const target=-selected*360/items.length;
         const delta=((target-angle.current)%360+540)%360-180;
         moving=!motion.matches && Math.abs(delta)>.06;
@@ -35,13 +59,35 @@ export default function CommandWheel({items}:{items:Destination[]}) {
     return ()=>{observer.disconnect();cancelAnimationFrame(frame);motion.removeEventListener("change",wake);document.removeEventListener("visibilitychange",wake);};
   },[selected,items.length]);
   return <nav className="wheel-panel" aria-label="Alliance navigation wheel">
-    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter. Tap HOS to reset.</p>
+    <h2>Alliance compass</h2><p>Tap a destination to select it. Tap again to enter. Tap HOS to reset, hold to speed up, or double-tap to reverse.</p>
     <div className="wheel-frame"><div ref={track} className="wheel-track">
       <button
         type="button"
         className="wheel-hub"
         aria-label="Reset alliance compass"
-        onClick={() => select(null)}
+        style={{touchAction:"manipulation",userSelect:"none",WebkitTouchCallout:"none"}}
+        onPointerDown={e=>{
+          if(!e.isPrimary || e.button!==0)return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pressedAt.current=performance.now();
+          select(null);
+        }}
+        onPointerUp={e=>{
+          if(!e.isPrimary || pressedAt.current===null)return;
+          const now=performance.now();
+          const shortTap=now-pressedAt.current<holdDelay;
+          const previous=lastTap.current;
+          pressedAt.current=null;
+          lastTap.current=shortTap?now:null;
+          if(shortTap && previous!==null && now-previous<=350){
+            direction.current*=-1;
+            lastTap.current=null;
+          }
+        }}
+        onPointerCancel={cancelPress}
+        onLostPointerCapture={()=>{if(pressedAt.current!==null)cancelPress();}}
+        onContextMenu={e=>e.preventDefault()}
+        onClick={()=>select(null)}
       />
       {items.map(({title,href,icon:Icon},i)=><Link key={href} href={href} target={href.startsWith("https:")?"_blank":undefined} rel={href.startsWith("https:")?"noreferrer":undefined} className="wheel-node" data-selected={selected===i} style={{"--slot":i*360/items.length+"deg"} as CSSProperties} onClick={e=>{if(selected!==i && !e.ctrlKey && !e.metaKey && !e.shiftKey){e.preventDefault();select(i);}}}><Icon size={19}/><span>{title}</span></Link>)}
     </div></div>

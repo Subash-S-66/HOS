@@ -67,10 +67,7 @@ export default function Home() {
           ))}
         </div>
         <div className="hq-width hero-body">
-          <p className="eyeline">
-            <span />
-            HOS Alliance <b>◆</b> Evony Server 1895
-          </p>
+          <p className="eyeline">Evony Server 1895</p>
           <h1>
             House of
             <br />
