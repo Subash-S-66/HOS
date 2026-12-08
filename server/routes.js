@@ -40,14 +40,7 @@ const day = () => new Date().toISOString().slice(0, 10);
 const tally = async (key, increment = 1) =>
   Analytics.updateOne({ day: day() }, { $inc: { [key]: increment } }, { upsert: true });
 
-const participationOpensAt = (event) => {
-  if (!event.votingEnabled) return new Date(event.startsAt);
-  const daysBefore = event.votingStartsBeforeDays === undefined || event.votingStartsBeforeDays === null ? -1 : event.votingStartsBeforeDays;
-  if (daysBefore === -1) {
-    return event.createdAt ? new Date(event.createdAt) : new Date(0);
-  }
-  return new Date(new Date(event.startsAt).getTime() - daysBefore * 24 * 60 * 60_000);
-};
+const { participationOpensAt } = require('./event-signup-window.cjs');
 const participationClosesAt = (event) => {
   const endsBeforeMinutes = event.votingEndsBeforeMinutes || 0;
   return new Date(new Date(event.startsAt).getTime() - endsBeforeMinutes * 60_000);
@@ -74,7 +67,7 @@ const createDueRecurringEvents = async (now = new Date()) => {
     }
     const claimed = await Event.findOneAndUpdate(
       { _id: candidate._id, nextOccurrenceCreated: { $ne: true } },
-      { $set: { nextOccurrenceCreated: true, hidden: true, archived: true } },
+      { $set: { nextOccurrenceCreated: true, archived: true } },
       // Copy the original visibility to the new occurrence and retain the old roster.
       { returnDocument: 'before' },
     ).lean();
@@ -605,6 +598,7 @@ router.get(
     await createDueRecurringEvents(now);
     const events = await Event.find({
       hidden: false,
+      archived: { $ne: true },
       $or: [
         { startsAt: { $gte: now } },
         { endsAt: { $gte: now } },
@@ -744,11 +738,11 @@ router.post(
     if (action !== 'join' && action !== 'leave') return res.status(422).json({ error: 'A valid participation action is required.' });
     const now = new Date();
     const event = await Event.findById(req.params.id).select('+participants.participantId');
-    if (!event || event.hidden || event.endsAt <= now) return res.status(404).json({ error: 'Event is no longer available.' });
+    if (!event || event.hidden || event.archived || event.endsAt <= now) return res.status(404).json({ error: 'Event is no longer available.' });
     if (!event.votingEnabled) return res.status(409).json({ error: 'Participation is not enabled for this event.' });
     if (participationOpensAt(event) > now) return res.status(409).json({ error: 'Participation has not opened yet for this event.' });
     if (participationClosesAt(event) <= now) return res.status(409).json({ error: 'Participation has already closed for this event.' });
-    const availableEvent = { _id: event._id, hidden: false, votingEnabled: true, endsAt: { $gt: now } };
+    const availableEvent = { _id: event._id, archived: { $ne: true }, hidden: false, votingEnabled: true, endsAt: { $gt: now } };
     let updated;
     if (action === 'leave') {
       updated = await Event.findOneAndUpdate(

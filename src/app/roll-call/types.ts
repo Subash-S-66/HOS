@@ -12,7 +12,10 @@ export const statuses = {
 } as const;
 export type Status = keyof typeof statuses;
 export type Member = { key: string; name: string };
+export type Section = "current" | "upcoming" | "history" | "officer";
 export type Session = {
+  section: Section;
+  opensAt: number;
   id: string;
   title: string;
   start: string;

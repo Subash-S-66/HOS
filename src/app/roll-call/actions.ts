@@ -1,6 +1,7 @@
 "use server";
 
 import { memberKey as identify } from "../../../server/roll-call-members.mjs";
+import { participationOpensAt } from "../../../server/event-signup-window.cjs";
 import mongoose from "mongoose";
 import { getAdminSession } from "@/lib/auth";
 import connectToDatabase from "@/lib/db";
@@ -18,9 +19,14 @@ type Source = {
   startsAt?: Date;
   date: Date;
   archived?: boolean;
+  hidden?: boolean;
+  createdAt?: Date;
+  votingEnabled?: boolean;
+  votingStartsBeforeDays?: number;
   participants?: { gameName: string }[];
 };
 type Sheet = {
+  historySince?: Date;
   title?: string;
   start?: Date;
   standalone?: boolean;
@@ -30,7 +36,6 @@ type Sheet = {
 const validKey = (key: unknown): key is string =>
   typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
 async function collections() {
-  if (!(await getAdminSession())) throw new Error("Sign in to open Roll Call.");
   await connectToDatabase();
   const db = mongoose.connection.db!;
   return {
@@ -41,28 +46,28 @@ async function collections() {
 }
 type Collections = Awaited<ReturnType<typeof collections>>;
 
-async function readRegister({
-  events,
-  sheets,
-  members,
-}: Collections): Promise<Register> {
+async function readRegister(
+  { events, sheets, members }: Collections,
+  admin: boolean,
+): Promise<Register> {
   const [sources, records, directory] = await Promise.all([
     events
-      .find(
-        {},
-        {
-          projection: {
-            title: 1,
-            startsAt: 1,
-            date: 1,
-            archived: 1,
-            "participants.gameName": 1,
-          },
+      .find(admin ? {} : { hidden: false }, {
+        projection: {
+          title: 1,
+          startsAt: 1,
+          date: 1,
+          archived: 1,
+          hidden: 1,
+          createdAt: 1,
+          votingEnabled: 1,
+          votingStartsBeforeDays: 1,
+          "participants.gameName": 1,
         },
-      )
+      })
       .toArray(),
     sheets.find().toArray(),
-    members.find().toArray(),
+    admin ? members.find().toArray() : [],
   ]);
   const names = new Map(directory.map((m) => [m._id, m.name]));
   const settings = new Map(records.map((r) => [String(r._id), r]));
@@ -74,7 +79,7 @@ async function readRegister({
     }
     const roster = new Map([...Object.entries(sheet?.manual || {}), ...signup]);
     const rows = Array.from(roster, ([key, name]) => {
-      if (!names.has(key)) names.set(key, name);
+      if (admin && !names.has(key)) names.set(key, name);
       return {
         key,
         name,
@@ -82,12 +87,28 @@ async function readRegister({
         status: sheet?.outcomes?.[key] || ("signed" as Status),
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
+    const start = sheet?.start ?? event?.startsAt ?? event!.date;
+    const opensAt = event
+      ? participationOpensAt({
+          ...event,
+          createdAt:
+            event.createdAt ?? new mongoose.Types.ObjectId(id).getTimestamp(),
+        }).getTime()
+      : start.getTime();
     return {
       id,
+      opensAt,
+      section: sheet?.historySince
+        ? "history"
+        : event?.hidden
+          ? event.archived
+            ? "history"
+            : "officer"
+          : "upcoming",
       linked: !!event,
       archived: !!event?.archived,
       title: sheet?.title ?? event!.title,
-      start: (sheet?.start ?? event?.startsAt ?? event!.date).toISOString(),
+      start: start.toISOString(),
       rows,
     };
   }
@@ -99,6 +120,33 @@ async function readRegister({
       .filter((r) => r.standalone)
       .map((r) => assemble(String(r._id), r)),
   ].sort((a, b) => a.start.localeCompare(b.start));
+  // An ended occurrence stays on the board until a newer signup window opens.
+  const now = Date.now();
+  const opened = sessions
+    .filter((s) => s.section === "upcoming" && s.opensAt <= now)
+    .sort(
+      (a, b) =>
+        b.opensAt - a.opensAt ||
+        b.start.localeCompare(a.start) ||
+        b.id.localeCompare(a.id),
+    );
+  const latest = opened[0]?.opensAt;
+  for (const s of opened)
+    s.section = s.opensAt === latest ? "current" : "history";
+  const superseded = opened.filter((s) => s.section === "history");
+  if (superseded.length) {
+    // Keep History stable if the newer event is subsequently removed or rescheduled.
+    await sheets.bulkWrite(
+      superseded.map((s) => ({
+        updateOne: {
+          filter: { _id: new mongoose.Types.ObjectId(s.id) },
+          update: { $min: { historySince: new Date(latest) } },
+          upsert: true,
+        },
+      })),
+      { ordered: false },
+    );
+  }
   return {
     sessions,
     members: Array.from(names, ([key, name]) => ({ key, name })).sort((a, b) =>
@@ -108,7 +156,8 @@ async function readRegister({
 }
 
 export async function loadRegister() {
-  return readRegister(await collections());
+  const admin = Boolean(await getAdminSession());
+  return readRegister(await collections(), admin);
 }
 
 async function saveMembers(db: Collections, list: Member[]) {
@@ -128,6 +177,8 @@ async function saveMembers(db: Collections, list: Member[]) {
 export async function changeRegister(
   change: Change,
 ): Promise<{ error?: string }> {
+  if (!(await getAdminSession()))
+    return { error: "Administrator sign-in is required to change attendance." };
   const db = await collections();
   if (!change || typeof change !== "object")
     return { error: "Invalid Roll Call request." };
@@ -219,7 +270,7 @@ export async function changeRegister(
       !change.keys.every(validKey)
     )
       return { error: "Select between 1 and 200 saved members." };
-    const { members } = await readRegister(db);
+    const { members } = await readRegister(db, true);
     const selected = new Set(change.keys);
     const picks = members.filter((m) => selected.has(m.key));
     if (picks.length !== selected.size)
@@ -256,14 +307,18 @@ export async function changeRegister(
       },
     );
   } else {
-    if (typeof change.status !== "string" || !Object.hasOwn(statuses, change.status))
+    if (
+      typeof change.status !== "string" ||
+      !Object.hasOwn(statuses, change.status)
+    )
       return { error: "Choose a valid attendance status." };
     const result = await db.sheets.updateOne(
       signed ? { _id } : { _id, ["manual." + change.key]: { $exists: true } },
       { $set: { ["outcomes." + change.key]: change.status } },
       { upsert: Boolean(signed) },
     );
-    if (!result.matchedCount && !result.upsertedCount) return { error: "This member has left the roster." };
+    if (!result.matchedCount && !result.upsertedCount)
+      return { error: "This member has left the roster." };
   }
   return {};
 }

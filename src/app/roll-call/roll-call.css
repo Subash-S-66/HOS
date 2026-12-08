@@ -172,27 +172,130 @@
 .roll-page h3 {
   font-weight: 600;
 }
-.roster li {
+.roll-views {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 65px;
-  border-bottom: 1px solid var(--rule);
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
 }
-.roster li strong {
+.roll-views button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--muted);
+  border-bottom: 2px solid var(--rule);
+}
+.roll-views button[aria-pressed="true"] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.roll-views span {
+  font-size: 0.8em;
+}
+.roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.roster-tile {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-top-width: 4px;
+  min-width: 0;
+  background: color-mix(in srgb, currentColor 13%, #161713);
+}
+.roster-tile strong {
+  font: 600 clamp(18px, 2vw, 26px)/1.05 var(--display);
+  color: var(--paper);
   overflow-wrap: anywhere;
 }
-.roster small {
-  display: block;
+.tile-status {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tile-status i {
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: currentColor;
+}
+.tile-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: left;
+  overflow: auto;
+}
+.tile-face svg {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.attendance-editor {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 26px;
+  width: min(345px, 92vw);
+  color: var(--paper);
+  background: #26251f;
+  border: 1px solid var(--rule);
+}
+.attendance-editor::backdrop {
+  background: #070806bb;
+}
+.attendance-editor h3 {
+  font: 600 28px var(--display);
+  overflow-wrap: anywhere;
+  padding-right: 32px;
+}
+.attendance-editor p {
   color: var(--muted);
+  margin-bottom: 12px;
 }
-.roster li > div {
-  text-align: right;
+.attendance-editor .remove {
+  margin-top: 12px;
+  min-height: 42px;
 }
-.roll-page select.attendance {
-  font-size: 14px;
-  margin: 0;
+.editor-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+@media (max-width: 480px) {
+  .roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tile-face {
+    padding: 8px;
+    gap: 4px;
+  }
+  .roll-views {
+    gap: 3px;
+  }
+  .roll-views button {
+    padding: 6px 9px;
+  }
 }
 .roll-link {
   font-size: 14px;

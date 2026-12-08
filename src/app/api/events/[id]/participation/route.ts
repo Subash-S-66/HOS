@@ -13,7 +13,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (action !== "join" && action !== "leave") return NextResponse.json({ message: "A valid participation action is required" }, { status: 422 });
     await connectToDatabase();
     const event = await Event.findById(id).select("+participants.participantId");
-    if (!event || event.hidden || event.endsAt <= new Date()) return NextResponse.json({ message: "Event is no longer available" }, { status: 404 });
+    if (!event || event.hidden || event.archived || event.endsAt <= new Date()) return NextResponse.json({ message: "Event is no longer available" }, { status: 404 });
     if (!event.votingEnabled) return NextResponse.json({ message: "Participation is disabled" }, { status: 409 });
     if (action === "leave") {
       event.participants = (event.participants as Array<{ participantId: string; gameName: string }>).filter((participant) => participant.participantId !== participantId);

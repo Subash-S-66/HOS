@@ -61,7 +61,7 @@ export async function GET() {
   try {
     await connectToDatabase();
     const now = new Date();
-    const events = await Event.find({ hidden: false, $or: [{ date: { $gte: now } }, { endsAt: { $gte: now } }] }).sort({ date: "asc" });
+    const events = await Event.find({ hidden: false, archived: { $ne: true }, $or: [{ date: { $gte: now } }, { endsAt: { $gte: now } }] }).sort({ date: "asc" });
     return NextResponse.json(events, { status: 200 });
   } catch (error) {
     console.error("GET /api/events error:", error);

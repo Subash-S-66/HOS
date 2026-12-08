@@ -10,13 +10,14 @@ import {
   RefreshCw,
   Users,
 } from "lucide-react";
+import { AttendanceGrid } from "./attendance-grid";
 import { changeRegister, loadRegister } from "./actions";
 import {
   statuses,
   type Change,
   type Register,
+  type Section,
   type Session,
-  type Status,
 } from "./types";
 
 const localDate = (iso: string) => {
@@ -208,11 +209,15 @@ function Directory({
 
 export default function RollCallWorkspace({
   requested,
+  canEdit,
 }: {
   requested: string;
+  canEdit: boolean;
 }) {
   const [data, setData] = useState<Register>();
-  const [selected, setSelected] = useState(requested);
+  const [selected, setSelected] = useState("");
+  const [pinned, setPinned] = useState(requested);
+  const [section, setSection] = useState<Section>("current");
   const [mode, setMode] = useState<"view" | "edit" | "create">("view");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -225,20 +230,11 @@ export default function RollCallWorkspace({
       const fresh = await loadRegister();
       if (seq !== revision.current) return;
       setData(fresh);
-      setSelected((current) =>
-        fresh.sessions.some((s) => s.id === current)
-          ? current
-          : (
-              fresh.sessions.find(
-                (s) => !s.archived && Date.parse(s.start) >= Date.now(),
-              ) || fresh.sessions.at(-1)
-            )?.id || "",
-      );
       setError("");
     } catch {
       if (seq === revision.current)
         setError(
-          "Could not load Roll Call. Check your connection and officer session, then refresh.",
+          "Could not load Roll Call. Check your connection, then refresh.",
         );
     }
   }, []);
@@ -281,7 +277,26 @@ export default function RollCallWorkspace({
       setBusy(false);
     }
   };
-  const active = data?.sessions.find((s) => s.id === selected);
+  const pinnedSession = data?.sessions.find((s) => s.id === pinned);
+  const tab = pinnedSession?.section ?? section;
+  const choices = data?.sessions.filter((s) => s.section === tab) ?? [];
+  if (tab === "history") choices.reverse();
+  const active =
+    pinnedSession ?? choices.find((s) => s.id === selected) ?? choices[0];
+  const sections: [Section, string][] = [
+    ["current", "Current"],
+    ["history", "History"],
+    ["upcoming", "Upcoming"],
+  ];
+  if (canEdit && data?.sessions.some((s) => s.section === "officer"))
+    sections.push(["officer", "Hidden"]);
+  const chooseTab = (value: Section) => {
+    setSection(value);
+    setSelected("");
+    setPinned("");
+    setMode("view");
+    setNotice("");
+  };
   return (
     <>
       {error && (
@@ -296,31 +311,61 @@ export default function RollCallWorkspace({
         <p aria-live="polite">{error ? "" : "Loading roster…"}</p>
       ) : (
         <fieldset disabled={busy} className="roll-work">
-          <div className="roll-tools">
-            <label>
-              Session
-              <select
-                value={selected}
-                onChange={(e) => {
-                  setSelected(e.target.value);
-                  setMode("view");
-                  setNotice("");
-                }}
+          <nav className="roll-views" aria-label="Attendance views">
+            {sections.map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={tab === value}
+                onClick={() => chooseTab(value)}
               >
-                {!data.sessions.length && (
-                  <option value="">No sessions yet</option>
-                )}
-                {data.sessions.map((s) => (
-                  <option value={s.id} key={s.id}>
-                    {s.title} · {displayDate(s.start)}
-                    {s.archived ? " · Archived" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="ghost-button" onClick={() => setMode("create")}>
-              <Plus size={15} /> New session
-            </button>
+                {label}{" "}
+                <span>
+                  {data.sessions.filter((s) => s.section === value).length}
+                </span>
+              </button>
+            ))}
+          </nav>
+          <div className="roll-tools">
+            {choices.length > 0 && (
+              <label>
+                {tab === "history" ? "Open a past roster" : "Session"}
+                <select
+                  value={active?.id ?? ""}
+                  onChange={(e) => {
+                    setSelected(e.target.value);
+                    setPinned("");
+                    setSection(tab);
+                    setMode("view");
+                    setNotice("");
+                  }}
+                >
+                  {choices.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title} · {displayDate(s.start)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {canEdit ? (
+              <button
+                className="ghost-button"
+                onClick={() => setMode("create")}
+              >
+                <Plus size={15} /> New session
+              </button>
+            ) : (
+              <Link
+                className="ghost-button"
+                href={
+                  "/admin/login?returnTo=roll-call" +
+                  (active ? "&event=" + active.id : "")
+                }
+              >
+                Admin sign in
+              </Link>
+            )}
             <button
               aria-label="Refresh roster"
               className="roll-refresh"
@@ -329,15 +374,15 @@ export default function RollCallWorkspace({
               <RefreshCw size={16} />
             </button>
           </div>
-          <div className="roll-columns">
+          <div className={canEdit ? "roll-columns" : "roll-public"}>
             <div>
-              {mode === "create" || (mode === "edit" && active) ? (
+              {canEdit && (mode === "create" || (mode === "edit" && active)) ? (
                 <SessionForm
-                  key={mode + selected}
+                  key={mode + active?.id}
                   session={mode === "edit" ? active : undefined}
                   apply={apply}
                   done={(id) => {
-                    if (id) setSelected(id);
+                    if (id) setPinned(id);
                     setMode("view");
                   }}
                 />
@@ -347,16 +392,23 @@ export default function RollCallWorkspace({
                     <div>
                       <p className="eyeline">
                         {active.linked ? "Linked event" : "Manual session"}
-                        {active.archived && " · Archived"}
+                        {active.section === "history" && " · History"}
                       </p>
                       <h2>{active.title}</h2>
                       <p>
                         <CalendarDays size={14} /> {displayDate(active.start)}
                       </p>
                     </div>
-                    <button onClick={() => setMode("edit")}>
-                      Edit session
-                    </button>
+                    {canEdit && (
+                      <button
+                        onClick={() => {
+                          setPinned(active.id);
+                          setMode("edit");
+                        }}
+                      >
+                        Edit session
+                      </button>
+                    )}
                   </div>
                   <div className="roll-summary">
                     {Object.entries(statuses).map(([key, s]) => (
@@ -373,65 +425,17 @@ export default function RollCallWorkspace({
                     Attendance roster <small>({active.rows.length})</small>
                   </h3>
                   {active.rows.length ? (
-                    <ul className="roster">
-                      {active.rows.map((row) => (
-                        <li key={row.key}>
-                          <span>
-                            <strong>{row.name}</strong>
-                            <small>
-                              {row.source ? "Event signup" : "Added by officer"}
-                            </small>
-                          </span>
-                          <div>
-                            <select
-                              aria-label={"Attendance for " + row.name}
-                              className={"attendance " + row.status}
-                              value={row.status}
-                              onChange={(e) =>
-                                void apply(
-                                  {
-                                    kind: "status",
-                                    id: active.id,
-                                    key: row.key,
-                                    status: e.target.value as Status,
-                                  },
-                                  "Attendance updated.",
-                                )
-                              }
-                            >
-                              {Object.entries(statuses).map(([value, s]) => (
-                                <option value={value} key={value}>
-                                  {s.label}
-                                </option>
-                              ))}
-                            </select>
-                            {!row.source && (
-                              <button
-                                className="remove"
-                                aria-label={
-                                  "Remove " + row.name + " from roster"
-                                }
-                                onClick={() =>
-                                  void apply(
-                                    {
-                                      kind: "remove",
-                                      id: active.id,
-                                      key: row.key,
-                                    },
-                                    "Member removed from this roster.",
-                                  )
-                                }
-                              >
-                                Remove
-                              </button>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                    <AttendanceGrid
+                      key={active.id}
+                      session={active}
+                      canEdit={canEdit}
+                      apply={apply}
+                    />
                   ) : (
                     <p>
-                      Pick saved members to start the roster.
+                      {canEdit
+                        ? "Pick saved members to start the roster."
+                        : "No participants yet."}
                       {active.linked &&
                         " Signups from Events appear here automatically."}
                     </p>
@@ -444,17 +448,26 @@ export default function RollCallWorkspace({
                 </section>
               ) : (
                 <section className="roll-panel">
-                  <h2>No sessions yet</h2>
+                  <h2>
+                    {tab === "history"
+                      ? "No past rosters yet"
+                      : tab === "upcoming"
+                        ? "No upcoming sessions"
+                        : "No current roster"}
+                  </h2>
                   <p>
-                    Schedule a manual session above. Events scheduled on the
-                    Events page appear here automatically.
+                    {tab === "history"
+                      ? "The current roster moves here when the next signup opens."
+                      : tab === "upcoming"
+                        ? "Scheduled sessions appear here before their signup opens."
+                        : "The roster appears here when signups open or a manual session starts."}
                   </p>
                 </section>
               )}
             </div>
-            {mode !== "create" && (
+            {canEdit && mode !== "create" && (
               <Directory
-                key={selected}
+                key={active?.id}
                 data={data}
                 session={active}
                 apply={apply}
