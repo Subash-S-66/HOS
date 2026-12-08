@@ -96,7 +96,7 @@ export default function CommandWheel({items}:{items:Destination[]}) {
         onContextMenu={e=>e.preventDefault()}
         onClick={()=>select(null)}
       />
-      {items.map(({title,href,icon:Icon},i)=><Link key={href} href={href} target={href.startsWith("https:")?"_blank":undefined} rel={href.startsWith("https:")?"noreferrer":undefined} className="wheel-node" data-selected={selected===i} style={{"--slot":i*360/items.length+"deg"} as CSSProperties} onClick={e=>{if(selected!==i && !e.ctrlKey && !e.metaKey && !e.shiftKey){e.preventDefault();select(i);}}}><Icon size={19}/><span>{title}</span></Link>)}
+      {items.map(({title,href,icon:Icon},i)=><Link key={href} href={href} prefetch={href === "/roll-call" ? true : undefined} target={href.startsWith("https:")?"_blank":undefined} rel={href.startsWith("https:")?"noreferrer":undefined} className="wheel-node" data-selected={selected===i} style={{"--slot":i*360/items.length+"deg"} as CSSProperties} onClick={e=>{if(selected!==i && !e.ctrlKey && !e.metaKey && !e.shiftKey){e.preventDefault();select(i);}}}><Icon size={19}/><span>{title}</span></Link>)}
     </div></div>
     <div className="sr-only" role="status">{selected!==null && items[selected].title+" selected. Activate again to enter."}</div>
   </nav>;
