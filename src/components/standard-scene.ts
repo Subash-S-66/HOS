@@ -17,12 +17,12 @@ async function clothTexture() {
   canvas.height = 768;
   const ctx = canvas.getContext("2d")!;
   const dye = ctx.createLinearGradient(0, 0, 512, 768);
-  dye.addColorStop(0, "#781c21");
-  dye.addColorStop(0.54, "#571318");
-  dye.addColorStop(1, "#360d13");
+  dye.addColorStop(0, "#e33348");
+  dye.addColorStop(0.54, "#ab132f");
+  dye.addColorStop(1, "#800e29");
   ctx.fillStyle = dye;
   ctx.fillRect(0, 0, 512, 768);
-  ctx.strokeStyle = "#b28a4e";
+  ctx.strokeStyle = "#ffcd67";
   ctx.lineWidth = 4;
   for (const x of [19, 29, 483, 493]) {
     ctx.beginPath();
@@ -97,7 +97,7 @@ export async function createStandardScene(
   scene.add(new THREE.HemisphereLight(0xffe6be, 0x35242b, 1.3));
 
   const brass = new THREE.MeshStandardMaterial({
-    color: 0xcb9d56,
+    color: 0xf9b64b,
     metalness: 0.86,
     roughness: 0.3,
   });

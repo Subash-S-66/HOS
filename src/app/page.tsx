@@ -84,7 +84,7 @@ export default function Home() {
             </Link>
           </div>
         </div>
-        <AllianceStandard />
+
         <a
           className="hero-down"
           href="#command"
@@ -100,6 +100,7 @@ export default function Home() {
           </span>
           <h2>Command center</h2>
         </div>
+        <AllianceStandard />
         <div className="station-grid">
           {stations.map(({ title, text, href, image, icon: Icon }) => (
             <Link key={href} href={href} className="station">
@@ -119,16 +120,33 @@ export default function Home() {
             </Link>
           ))}
         </div>
+        <div className="atlas-links">
+          {[
+            { name: "Tools", href: "/tools", icon: Wrench },
+            { name: "Gallery", href: "/gallery", icon: Images },
+          ].map(({ name, href, icon: Icon }) => (
+            <Link href={href} key={href} className="atlas-link">
+              <span className="atlas-dial">
+                <Image
+                  src={"/brand/" + name.toLowerCase() + ".webp"}
+                  fill
+                  sizes="120px"
+                  alt=""
+                />
+              </span>
+              <span>
+                <Icon size={17} />
+                <strong>{name}</strong>
+              </span>
+              <ArrowUpRight size={18} />
+            </Link>
+          ))}
+        </div>
         <nav className="field-links" aria-label="More alliance resources">
-          <Link href="/tools">
-            <Wrench /> Tools
-          </Link>
           <Link href="/chat">
             <MessageSquare /> Alliance chat
           </Link>
-          <Link href="/gallery">
-            <Images /> Gallery
-          </Link>
+
           <a
             href="https://svs.info/server/1895/alliance/hos"
             rel="noreferrer"

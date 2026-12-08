@@ -861,3 +861,19 @@ main > main h1 {
   .hq-width,.hq-bar {width:calc(100% - max(40px,env(safe-area-inset-left)) - max(40px,env(safe-area-inset-right)));}
   .hero-down {display:none;}
 }
+
+.flag-exhibit { position:relative; isolation:isolate; display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto; align-items:center;min-height:265px;margin-bottom:18px;padding:24px clamp(16px,4vw,62px);border:1px solid #886541;background:radial-gradient(ellipse at 70% 36%,#614632,#25201c 70%); }
+.flag-exhibit .standard-stage {grid-area:1/2/3/3;width:100%;height:265px;}
+.flag-exhibit .standard-controls {justify-items:start;align-self:start;}
+.flag-exhibit .standard-caption h2 {font-size:clamp(30px,4vw,58px);}
+.flag-exhibit .standard-poster {background-color:#a41a35;}
+.atlas-links {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;}
+.atlas-link {display:flex;gap:clamp(12px,3vw,34px);align-items:center;border:1px solid #725a3c;padding:18px;background:linear-gradient(120deg,#393121,#171916);color:var(--gold);}
+.atlas-link strong {display:block;font:600 34px var(--display);color:var(--paper);}
+.atlas-link>svg {margin-left:auto;}
+.atlas-dial {position:relative;flex:none;width:clamp(74px,10vw,125px);aspect-ratio:1;border-radius:50%;border:4px solid #443824;box-shadow:0 0 0 1px #ddae72;}
+.atlas-dial img {border-radius:50%;object-fit:cover;}
+.atlas-dial::after {content:"";position:absolute;inset:-9px;border-radius:50%;border:2px dashed #c59a62;animation:dial-turn 44s linear infinite;}
+.atlas-link:is(:hover,:focus-visible,:active) .atlas-dial img {transform:scale(1.06) rotate(4deg);transition:transform .4s;}
+@keyframes dial-turn {to{transform:rotate(360deg)}}
+@media(max-width:700px){.atlas-links{grid-template-columns:1fr}.flag-exhibit{grid-template-columns:1fr 1fr;padding:14px;gap:6px;min-height:220px}.flag-exhibit .standard-stage{height:220px}.flag-exhibit .standard-controls button{width:42px}.flag-exhibit .standard-controls>div{gap:3px}}
