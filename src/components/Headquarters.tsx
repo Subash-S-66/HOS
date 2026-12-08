@@ -52,13 +52,25 @@ const stations = [
   {title:"Alliance chat",text:"Talk with your alliance.",href:"/chat",image:"citadel",icon:MessageSquare},
   {title:"Members",text:"Explore the Server 1895 roster.",href:"https://svs.info/server/1895/alliance/hos",image:"standard-crest",icon:Shield},
 ];
+function socialUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 export default function Home() {
   const { config } = useSiteConfig();
-  const socialStations = [
-    {title:"Discord",text:"Join the alliance on Discord.",href:config.discordUrl.trim(),image:"citadel",icon:MessageSquare},
-    {title:"YouTube",text:"Watch alliance videos.",href:config.youtubeUrl.trim(),image:"gallery",icon:Play},
-  ].filter(({href}) => /^https:\/\/[^/\s]+/i.test(href));
-  const destinations = [...stations, ...socialStations];
+  const youtube = socialUrl(config.youtubeUrl);
+  const socials = [
+    { title: "Discord", image: "discord", href: socialUrl(config.discordUrl) },
+    { title: "YouTube", image: "youtube", href: youtube },
+  ];
+  const compass = youtube
+    ? [...stations, { title: "YouTube", href: youtube, icon: Play }]
+    : stations;
   return (
     <>
       <section className="citadel">
@@ -91,6 +103,25 @@ export default function Home() {
               Join the alliance <ArrowUpRight size={15} />
             </Link>
           </div>
+          <nav className="hero-socials" aria-label="Alliance social channels">
+            {socials.map(({ title, image, href }) => {
+              const label = (
+                <>
+                  <Image src={"/brand/" + image + ".svg"} width={24} height={24} alt="" />
+                  {title}
+                </>
+              );
+              return href ? (
+                <a key={title} className="ghost-button" href={href} target="_blank" rel="noreferrer">
+                  {label}<ArrowUpRight size={15} />
+                </a>
+              ) : (
+                <span key={title} className="ghost-button" aria-disabled="true">
+                  {label}<small>Link pending</small>
+                </span>
+              );
+            })}
+          </nav>
         </div>
 
         <a
@@ -108,10 +139,10 @@ export default function Home() {
           </span>
           <h2>Command center</h2>
         </div>
-        <CommandWheel items={destinations.filter(item => item.title !== "Discord")} />
+        <CommandWheel items={compass} />
         <AllianceStandard />
         <nav className="command-portals" aria-label="Alliance destinations">
-          {destinations.map(({title,text,href,image,icon:Icon}) => (
+          {stations.map(({title,text,href,image,icon:Icon}) => (
             <Link key={href} href={href} className={"command-portal portal-"+image}
               target={href.startsWith("https:") ? "_blank" : undefined}
               rel={href.startsWith("https:") ? "noreferrer" : undefined}>
