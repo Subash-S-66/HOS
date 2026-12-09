@@ -131,3 +131,20 @@
 .hive-error {
   color: #ffb4a5;
 }
+
+.hive-member-list {
+  max-height: 144px;
+  overflow-y: auto;
+  margin-top: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.hive-member-list button {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 40px;
+}
+.hive-member-list button:is(:hover, :focus-visible) {
+  background: rgb(255 255 255 / 12%);
+}

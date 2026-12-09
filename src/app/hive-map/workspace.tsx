@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import { api } from "@/lib/api";
+import { loadRegister } from "../roll-call/actions";
 import {
   activeLegend,
   downloadMap,
@@ -22,6 +23,9 @@ import {
 type Draft = HiveMap & { id: string };
 type Listing = { _id: string; title: string };
 const storageKey = "hos-hive-maps";
+const memberStorageKey = "hos-hive-local-members";
+const normalizeName = (name: string) =>
+  name.normalize("NFKC").trim().toLowerCase();
 const blankMap = (): HiveMap => ({
   title: "",
   slots: Array(25).fill(null),
@@ -31,6 +35,9 @@ const blankMap = (): HiveMap => ({
 export default function HiveWorkspace({ admin }: { admin: boolean }) {
   const [map, setMap] = useState<HiveMap>(blankMap);
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [rollCallNames, setRollCallNames] = useState<string[]>([]);
+  const [localNames, setLocalNames] = useState<string[]>([]);
+  const [searchNames, setSearchNames] = useState("");
   const [draftId, setDraftId] = useState("");
   const [published, setPublished] = useState<Listing[]>([]);
   const [publicId, setPublicId] = useState("");
@@ -45,16 +52,53 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   const legend = activeLegend(map);
   const { columns, cells } = hiveLayout(map.slots.length);
 
+  const suggestions = new Map<string, string>();
+  for (const name of [
+    ...rollCallNames,
+    ...localNames,
+    ...drafts.flatMap((draft) =>
+      draft.slots.flatMap((entry) => (entry ? [entry.name] : [])),
+    ),
+  ]) {
+    suggestions.set(normalizeName(name), name);
+  }
+  const assigned = new Set(
+    map.slots.flatMap((entry, index) =>
+      entry && index !== slot ? [normalizeName(entry.name)] : [],
+    ),
+  );
+  const matches = [...suggestions].filter(
+    ([key]) => !assigned.has(key) && key.includes(normalizeName(searchNames)),
+  );
+
   useEffect(() => {
     let mounted = true;
     const timer = window.setTimeout(() => {
       try {
         const saved = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
         if (Array.isArray(saved)) setDrafts(saved);
+        const names: unknown = JSON.parse(
+          localStorage.getItem(memberStorageKey) ?? "[]",
+        );
+        if (Array.isArray(names))
+          setLocalNames(
+            names.filter((name): name is string => typeof name === "string"),
+          );
       } catch {
         // The editor remains usable when browser storage is unavailable.
       }
     }, 0);
+    void loadRegister()
+      .then((register) => {
+        if (!mounted) return;
+        const names = admin
+          ? register.members
+          : register.sessions.flatMap((session) => session.rows);
+        setRollCallNames(names.map((member) => member.name));
+      })
+      .catch(() => {
+        // Local names and manual entry remain available when Roll Call is offline.
+      });
     api<Listing[]>("/hive-maps")
       .then(async (list) => {
         if (!mounted) return;
@@ -73,7 +117,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
       mounted = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [admin]);
 
   function openMap(next: HiveMap, local = "", shared = "") {
     setShowMap(true);
@@ -176,11 +220,21 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
 
   function editSlot(index: number) {
     setSlot(index);
+    setSearchNames("");
     setMember(map.slots[index] ?? { name: "", color: "#ffffff" });
     dialog.current?.showModal();
   }
 
   function saveMember(value: Member | null) {
+    if (value && !suggestions.has(normalizeName(value.name))) {
+      const names = [value.name, ...localNames].slice(0, 200);
+      setLocalNames(names);
+      try {
+        localStorage.setItem(memberStorageKey, JSON.stringify(names));
+      } catch {
+        // The name remains available until the page is closed.
+      }
+    }
     setMap((current) => ({
       ...current,
       slots: current.slots.map((entry, index) =>
@@ -428,11 +482,33 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
               value={member.name}
               maxLength={40}
               required
-              onChange={(event) =>
-                setMember({ ...member, name: event.target.value })
-              }
+              autoComplete="off"
+              onChange={(event) => {
+                setMember({ ...member, name: event.target.value });
+                setSearchNames(event.target.value);
+              }}
             />
           </label>
+          {matches.length > 0 && (
+            <ul
+              className="hive-member-list"
+              aria-label="Matching saved members"
+            >
+              {matches.map(([key, name]) => (
+                <li key={key}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMember((current) => ({ ...current, name }));
+                      setSearchNames(name);
+                    }}
+                  >
+                    {name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <label>
             Member color
             <input
