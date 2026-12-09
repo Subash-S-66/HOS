@@ -1,4 +1,6 @@
 const express = require('express');
+const { Types } = require('mongoose');
+const { publicEventFilter } = require('./event-visibility.cjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const multer = require('multer');
@@ -58,50 +60,45 @@ const publicEvent = (event) => {
   };
 };
 
-// A single atomic claim prevents two requests from creating duplicate repeat events.
+// A deterministic successor ID keeps a retry from creating a second occurrence.
 const createDueRecurringEvents = async (now = new Date()) => {
-  const due = await Event.find({ recurrenceDays: { $ne: null, $gt: 0 }, endsAt: { $lt: now }, nextOccurrenceCreated: { $ne: true } }).lean();
-  for (const candidate of due) {
-    const delay = candidate.createDelayDays || 0;
-    const allowedTime = new Date(candidate.endsAt).getTime() + delay * 24 * 60 * 60_000;
-    if (allowedTime > now.getTime()) {
-      continue;
-    }
-    const claimed = await Event.findOneAndUpdate(
-      { _id: candidate._id, nextOccurrenceCreated: { $ne: true } },
-      { $set: { nextOccurrenceCreated: true, archived: true } },
-      // Copy the original visibility to the new occurrence and retain the old roster.
-      { returnDocument: 'before' },
-    ).lean();
-    if (!claimed) continue;
-    const duration = Math.max(60_000, new Date(claimed.endsAt).getTime() - new Date(claimed.startsAt).getTime());
-    const interval = claimed.recurrenceDays * 24 * 60 * 60_000;
-    const nextStart = new Date(claimed.startsAt);
-    do nextStart.setTime(nextStart.getTime() + interval); while (nextStart <= now);
-    try {
-      const { preserveCompletedEvent } = await import("./roll-call.mts");
-      await preserveCompletedEvent(claimed);
-      await Event.create({
-        title: claimed.title,
-        description: claimed.description,
+  const due = await Event.find({ recurrenceDays: { $gt: 0 }, endsAt: { $lte: now }, nextOccurrenceCreated: { $ne: true } }).lean();
+  for (const event of due) {
+    const end = new Date(event.endsAt).getTime();
+    const allowedTime = end + (event.createDelayDays || 0) * 86_400_000;
+    if (allowedTime > now.getTime()) continue;
+    const start = new Date(event.startsAt ?? event.date).getTime();
+    if (!Number.isFinite(start)) continue;
+    const interval = event.recurrenceDays * 86_400_000;
+    const duration = Math.max(60_000, end - start);
+    const nextStart = new Date(start + (Math.floor((now.getTime() - start) / interval) + 1) * interval);
+    const childId = new Types.ObjectId(crypto.createHash('sha256').update('next-event:' + event._id).digest('hex').slice(0, 24));
+    const { preserveCompletedEvent } = await import('./roll-call.mts');
+    await preserveCompletedEvent(event, now.getTime());
+    await Event.updateOne({ _id: childId }, {
+      $setOnInsert: {
+        title: event.title,
+        description: event.description,
         startsAt: nextStart,
         date: nextStart,
         endsAt: new Date(nextStart.getTime() + duration),
-        timezone: claimed.timezone,
-        hidden: claimed.hidden,
-        votingEnabled: claimed.votingEnabled,
-        votingStartsBeforeDays: (claimed.votingStartsBeforeDays === undefined || claimed.votingStartsBeforeDays === null) ? -1 : claimed.votingStartsBeforeDays,
-        votingEndsBeforeMinutes: claimed.votingEndsBeforeMinutes || 0,
-        createDelayDays: claimed.createDelayDays || 0,
-        maxParticipants: claimed.maxParticipants === undefined ? null : claimed.maxParticipants,
-        color: claimed.color || '#00f3ff',
-        recurrenceDays: claimed.recurrenceDays,
+        timezone: event.timezone,
+        hidden: event.hidden,
+        votingEnabled: event.votingEnabled === true,
+        votingStartsBeforeDays: event.votingStartsBeforeDays ?? -1,
+        votingEndsBeforeMinutes: event.votingEndsBeforeMinutes || 0,
+        createDelayDays: event.createDelayDays || 0,
+        maxParticipants: event.maxParticipants ?? null,
+        color: event.color || '#00f3ff',
+        recurrenceDays: event.recurrenceDays,
         participants: [],
-      });
-    } catch (error) {
-      await Event.findByIdAndUpdate(claimed._id, { $set: { nextOccurrenceCreated: false, archived: false, hidden: claimed.hidden } });
-      throw error;
-    }
+        createdAt: now,
+        updatedAt: now,
+      },
+    }, { upsert: true, timestamps: false });
+    await Event.updateOne({ _id: event._id, nextOccurrenceCreated: { $ne: true } }, {
+      $set: { nextOccurrenceCreated: true, archived: true },
+    });
   }
 };
 
@@ -623,14 +620,7 @@ router.get(
   asyncRoute(async (_req, res) => {
     const now = new Date();
     await createDueRecurringEvents(now);
-    const events = await Event.find({
-      hidden: false,
-      archived: { $ne: true },
-      $or: [
-        { startsAt: { $gte: now } },
-        { endsAt: { $gte: now } },
-      ],
-    }).sort({ startsAt: 1 }).lean();
+    const events = await Event.find(publicEventFilter(now)).sort({ startsAt: 1 }).lean();
     res.json(events.map(publicEvent));
   }),
 );
@@ -687,7 +677,7 @@ router.post(
       date: startDate,
       endsAt: new Date(startDate.getTime() + durationMinutes * 60_000),
       hidden: Boolean(req.body.hidden),
-      votingEnabled: Boolean(req.body.votingEnabled),
+      votingEnabled: req.body.votingEnabled,
       votingStartsBeforeDays,
       votingEndsBeforeMinutes,
       createDelayDays,
@@ -766,7 +756,7 @@ router.post(
     const now = new Date();
     const event = await Event.findById(req.params.id).select('+participants.participantId');
     if (!event || event.hidden || event.archived || event.endsAt <= now) return res.status(404).json({ error: 'Event is no longer available.' });
-    if (!event.votingEnabled) return res.status(409).json({ error: 'Participation is not enabled for this event.' });
+    if (event.votingEnabled !== true) return res.status(409).json({ error: 'Participation is not enabled for this event.' });
     if (participationOpensAt(event) > now) return res.status(409).json({ error: 'Participation has not opened yet for this event.' });
     if (participationClosesAt(event) <= now) return res.status(409).json({ error: 'Participation has already closed for this event.' });
     const availableEvent = { _id: event._id, archived: { $ne: true }, hidden: false, votingEnabled: true, endsAt: { $gt: now } };

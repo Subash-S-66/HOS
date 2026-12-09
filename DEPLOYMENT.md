@@ -38,3 +38,6 @@ scheduled duration. Standalone events run for two hours. Both kinds move to Hist
 Repeating Events create a new occurrence with a fresh roster. Roll Call stores
 completed signup rosters separately so their history and attendance remain
 available after the original Events record is removed.
+
+Public Upcoming follows the Events page’s participation-enabled occurrences.
+Admins also see upcoming Roll Call–only events.

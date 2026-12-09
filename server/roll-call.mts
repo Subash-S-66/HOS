@@ -1,5 +1,6 @@
 import { memberKey as identify } from "./roll-call-members.mjs";
 import mongoose from "mongoose";
+import { publicEventFilter } from "./event-visibility.cjs";
 import type {
   Change,
   Member,
@@ -101,11 +102,9 @@ async function preserveCompletedEvents(
 
 export async function preserveCompletedEvent(
   event: Source & { _id: mongoose.Types.ObjectId },
+  now = Date.now(),
 ) {
-  if (
-    event.votingEnabled === true &&
-    schedule(undefined, event).end <= Date.now()
-  ) {
+  if (event.votingEnabled === true && schedule(undefined, event).end <= now) {
     await preserveCompletedEvents(collections().sheets, [event]);
   }
 }
@@ -114,10 +113,21 @@ async function readRegister(
   { events, sheets, members }: Collections,
   admin: boolean,
 ): Promise<Register> {
+  const now = Date.now();
+  const publicQuery = publicEventFilter(new Date(now));
   const [sources, records, directory] = await Promise.all([
     events
       .find(
-        { votingEnabled: true, ...(admin ? {} : { hidden: false }) },
+        {
+          votingEnabled: true,
+          $or: [
+            publicQuery,
+            {
+              endsAt: { $lte: new Date(now) },
+              ...(admin ? {} : { hidden: false }),
+            },
+          ],
+        },
         {
           projection: {
             title: 1,
@@ -136,7 +146,6 @@ async function readRegister(
     sheets.find().toArray(),
     admin ? members.find().toArray() : [],
   ]);
-  const now = Date.now();
   const settings = new Map(
     records.map((record) => [String(record._id), record]),
   );
@@ -147,10 +156,16 @@ async function readRegister(
   );
   await preserveCompletedEvents(sheets, completed);
   const liveSources = sources.filter(
-    (event) => !settings.get(String(event._id))?.completedEvent,
+    (event) =>
+      schedule(undefined, event).end > now ||
+      !settings.get(String(event._id))?.completedEvent,
   );
+  const liveIds = new Set(liveSources.map((event) => String(event._id)));
   const snapshots = records.flatMap((record) =>
-    record.completedEvent && (admin || record.completedEvent.hidden === false)
+    !liveIds.has(String(record._id)) &&
+    record.completedEvent &&
+    schedule(undefined, record.completedEvent).end <= now &&
+    (admin || record.completedEvent.hidden === false)
       ? [{ ...record.completedEvent, _id: record._id }]
       : [],
   );
@@ -192,8 +207,8 @@ async function readRegister(
       .filter((row) => row !== null)
       .filter((row) => !sheet?.excluded?.[row.key])
       .sort((a, b) => a.name.localeCompare(b.name));
-    const { start, end } = schedule(sheet, event);
-    const ended = !!sheet?.completedEvent || now >= (event ? schedule(undefined, event).end : end);
+    const { start, end } = schedule(event ? undefined : sheet, event);
+    const ended = now >= end;
     return {
       id,
       capacity: sheet?.capacity ?? (event?.maxParticipants === 20 ? 20 : 25),
@@ -206,7 +221,7 @@ async function readRegister(
       section: ended ? "history" : "upcoming",
       linked: !!event,
       archived: !!event?.archived,
-      title: sheet?.title ?? event!.title,
+      title: event?.title ?? sheet!.title!,
       start: start.toISOString(),
       rows,
     };
@@ -221,7 +236,8 @@ async function readRegister(
     }),
     ...records
       .filter((r) => r.standalone)
-      .map((r) => assemble(String(r._id), r)),
+      .map((r) => assemble(String(r._id), r))
+      .filter((session) => admin || session.section === "history"),
   ].sort((a, b) => a.start.localeCompare(b.start));
   if (discovered.size)
     await saveMembers(
@@ -315,7 +331,10 @@ export async function changeRegister(
     ),
     db.sheets.findOne({ _id }),
   ]);
-  const source = sheet?.completedEvent ?? event;
+  const source =
+    event?.votingEnabled && schedule(undefined, event).end > Date.now()
+      ? event
+      : (sheet?.completedEvent ?? event);
   if (change.kind !== "create" && !source?.votingEnabled && !sheet?.standalone)
     return { error: "This session could not be found." };
   const rosterKeys = new Set(Object.keys(sheet?.manual ?? {}));
@@ -377,21 +396,7 @@ export async function changeRegister(
         { upsert: true },
       );
     } else if (source) {
-      // Fields matching the source keep following future edits on the Events page.
-      const update: {
-        $set?: Partial<Sheet>;
-        $unset?: { title?: ""; start?: "" };
-      } = { $set: { capacity: fields.capacity } };
-      const originalStart = source.startsAt ?? source.date;
-      if (fields.title === source.title) update.$unset = { title: "" };
-      else update.$set = { ...update.$set, title: fields.title };
-      if (
-        Math.floor(fields.start.getTime() / 60000) ===
-        Math.floor(originalStart.getTime() / 60000)
-      )
-        update.$unset = { ...update.$unset, start: "" };
-      else update.$set = { ...update.$set, start: fields.start };
-      return updateSheet(update);
+      return updateSheet({ $set: { capacity: fields.capacity } });
     } else {
       return updateSheet({ $set: fields });
     }
@@ -435,8 +440,8 @@ export async function changeRegister(
   if (change.kind !== "status" && change.kind !== "bulk-status")
     return { error: "Unknown attendance change." };
   if (
-    !sheet?.completedEvent &&
-    Date.now() < schedule(sheet ?? undefined, source ?? undefined).end
+    Date.now() <
+    schedule(source ? undefined : (sheet ?? undefined), source ?? undefined).end
   )
     return { error: "Attendance can be marked after the event ends." };
   const updates = change.kind === "status" ? [change] : change.updates;

@@ -64,27 +64,31 @@ function SessionForm({
       <h2>{session ? "Edit session" : "Schedule a session"}</h2>
       <p>
         {session?.linked
-          ? "These edits apply to Roll Call. Public event signups stay linked."
+          ? "Change the roster capacity here. Edit the name and schedule in Events."
           : "A manual session has its own schedule and roster."}
       </p>
-      <label>
-        Session title
-        <input
-          required
-          maxLength={120}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </label>
-      <label>
-        Start time · local
-        <input
-          type="datetime-local"
-          required
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-        />
-      </label>
+      {!session?.linked && (
+        <>
+          <label>
+            Session title
+            <input
+              required
+              maxLength={120}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <label>
+            Start time · local
+            <input
+              type="datetime-local"
+              required
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+        </>
+      )}
       <label>
         Maximum participants
         <select
