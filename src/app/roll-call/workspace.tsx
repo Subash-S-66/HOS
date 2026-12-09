@@ -562,6 +562,9 @@ export default function RollCallWorkspace({
                     >
                       <div className="session-head">
                         <strong title={item.title}>{item.title}</strong>
+                        {!item.linked && (
+                          <span className="session-source">Roll Call only</span>
+                        )}
                         <time dateTime={item.start}>
                           {displayDate(item.start)}
                         </time>

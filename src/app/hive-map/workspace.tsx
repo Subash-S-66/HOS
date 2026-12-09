@@ -35,7 +35,8 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   const [publicId, setPublicId] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [showMap, setShowMap] = useState(false);
   const [slot, setSlot] = useState(0);
   const [member, setMember] = useState<Member>({ name: "", color: "#ffffff" });
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,11 +54,18 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
       }
     }, 0);
     api<Listing[]>("/hive-maps")
-      .then((list) => {
-        if (mounted) setPublished(list);
+      .then(async (list) => {
+        if (!mounted) return;
+        setPublished(list);
+        if (!list.length) return;
+        const latest = await api<PublishedMap>("/hive-maps/" + list[0]._id);
+        if (mounted) openMap(latest, "", latest._id);
       })
       .catch(() => {
-        if (mounted) setError("Could not load published maps.");
+        if (mounted) setError("Could not load the published hive map.");
+      })
+      .finally(() => {
+        if (mounted) setBusy(false);
       });
     return () => {
       mounted = false;
@@ -66,6 +74,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   }, []);
 
   function openMap(next: HiveMap, local = "", shared = "") {
+    setShowMap(true);
     setMap({ title: next.title, slots: next.slots, legend: next.legend });
     setDraftId(local);
     setPublicId(shared);
@@ -188,7 +197,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
       <fieldset disabled={busy} className="hive-workspace">
         <nav className="hive-controls" aria-label="Hive maps">
           <button className="ghost-button" onClick={() => openMap(blankMap())}>
-            New map
+            {admin ? "New map" : "Create your own hive"}
           </button>
           {published.length > 0 && (
             <label>
@@ -238,154 +247,160 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
             </Link>
           )}
         </nav>
-        <div className="hive-controls">
-          {readOnly ? (
-            <h2>{map.title}</h2>
-          ) : (
-            <>
-              <label>
-                Map name
-                <input
-                  id="hive-title"
-                  value={map.title}
-                  maxLength={80}
-                  placeholder="e.g. Alliance Hive"
-                  onChange={(event) =>
-                    setMap({ ...map, title: event.target.value })
-                  }
-                />
-              </label>
-              <form
-                className="hive-controls"
-                key={map.slots.length}
-                onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                  event.preventDefault();
-                  resize(
-                    Number(new FormData(event.currentTarget).get("spots")),
-                  );
-                }}
-              >
-                <label>
-                  Number of spots
-                  <input
-                    type="number"
-                    name="spots"
-                    min={1}
-                    max={100}
-                    required
-                    defaultValue={map.slots.length}
-                  />
-                </label>
-                <button className="ghost-button">Resize grid</button>
-              </form>
-            </>
-          )}
-        </div>
         {error && (
           <p role="alert" className="hive-error">
             {error}
           </p>
         )}
         {notice && <p role="status">{notice}</p>}
-        <ul
-          className="hive-grid"
-          aria-label="Hive spots"
-          style={
-            { "--hive-columns": Math.min(map.slots.length, 5) } as CSSProperties
-          }
-        >
-          {map.slots.map((entry, index) => {
-            const color = entry?.color ?? "#ffffff";
-            const text = entry?.name ?? (readOnly ? "—" : "+");
-            return (
-              <li
-                key={index}
-                style={{ backgroundColor: color, color: ink(color) }}
-              >
-                {readOnly ? (
-                  <span>{text}</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => editSlot(index)}
-                    aria-label={
-                      entry
-                        ? `Edit ${entry.name}, spot ${index + 1}`
-                        : `Add member to spot ${index + 1}`
-                    }
-                  >
-                    {text}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {legend.length > 0 && (
-          <section className="hive-legend" aria-label="Color legend">
-            <h2>Color legend</h2>
-            {legend.map((role) => (
-              <div key={role.color} className="hive-role">
-                <span
-                  aria-hidden="true"
-                  style={{ backgroundColor: role.color }}
-                />
-                {readOnly ? (
-                  <p>{role.description || role.color}</p>
-                ) : (
+        {busy && !showMap && <p role="status">Loading published maps…</p>}
+        {!busy && !showMap && !error && (
+          <p>No hive maps have been published yet.</p>
+        )}
+        {showMap && (
+          <>
+            <div className="hive-controls">
+              {readOnly ? (
+                <h2>{map.title}</h2>
+              ) : (
+                <>
                   <label>
-                    Role or strategy for {role.color}
-                    <textarea
-                      rows={2}
-                      maxLength={160}
-                      value={role.description}
-                      placeholder="e.g. Reinforce the north side"
+                    Map name
+                    <input
+                      id="hive-title"
+                      value={map.title}
+                      maxLength={80}
+                      placeholder="e.g. Alliance Hive"
                       onChange={(event) =>
-                        setMap({
-                          ...map,
-                          legend: [
-                            ...map.legend.filter(
-                              (item) => item.color !== role.color,
-                            ),
-                            {
-                              color: role.color,
-                              description: event.target.value,
-                            },
-                          ],
-                        })
+                        setMap({ ...map, title: event.target.value })
                       }
                     />
                   </label>
-                )}
-              </div>
-            ))}
-          </section>
+                  <form
+                    className="hive-controls"
+                    key={map.slots.length}
+                    onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                      event.preventDefault();
+                      resize(
+                        Number(new FormData(event.currentTarget).get("spots")),
+                      );
+                    }}
+                  >
+                    <label>
+                      Number of spots
+                      <input
+                        type="number"
+                        name="spots"
+                        min={1}
+                        max={100}
+                        required
+                        defaultValue={map.slots.length}
+                      />
+                    </label>
+                    <button className="ghost-button">Resize grid</button>
+                  </form>
+                </>
+              )}
+            </div>
+            <ul
+              className="hive-grid"
+              aria-label="Hive spots"
+              style={
+                {
+                  "--hive-columns": Math.min(map.slots.length, 5),
+                } as CSSProperties
+              }
+            >
+              {map.slots.map((entry, index) => {
+                const color = entry?.color ?? "#ffffff";
+                const text = entry?.name ?? (readOnly ? "—" : "+");
+                return (
+                  <li
+                    key={index}
+                    style={{ backgroundColor: color, color: ink(color) }}
+                  >
+                    {readOnly ? (
+                      <span>{text}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => editSlot(index)}
+                        aria-label={
+                          entry
+                            ? `Edit ${entry.name}, spot ${index + 1}`
+                            : `Add member to spot ${index + 1}`
+                        }
+                      >
+                        {text}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {legend.length > 0 && (
+              <section className="hive-legend" aria-label="Color legend">
+                <h2>Color legend</h2>
+                {legend.map((role) => (
+                  <div key={role.color} className="hive-role">
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: role.color }}
+                    />
+                    {readOnly ? (
+                      <p>{role.description || role.color}</p>
+                    ) : (
+                      <label>
+                        Role or strategy for {role.color}
+                        <textarea
+                          rows={2}
+                          maxLength={160}
+                          value={role.description}
+                          placeholder="e.g. Reinforce the north side"
+                          onChange={(event) =>
+                            setMap({
+                              ...map,
+                              legend: [
+                                ...map.legend.filter(
+                                  (item) => item.color !== role.color,
+                                ),
+                                {
+                                  color: role.color,
+                                  description: event.target.value,
+                                },
+                              ],
+                            })
+                          }
+                        />
+                      </label>
+                    )}
+                  </div>
+                ))}
+              </section>
+            )}
+            <div className="hive-controls">
+              {!readOnly && (
+                <button className="ghost-button" onClick={saveDraft}>
+                  Save on this device
+                </button>
+              )}
+              {admin && (
+                <button className="ghost-button" onClick={publish}>
+                  {publicId ? "Update published map" : "Publish map"}
+                </button>
+              )}
+              <button
+                className="gold-button"
+                onClick={() => {
+                  const named = namedMap();
+                  if (named) downloadMap(named);
+                }}
+              >
+                Download PNG
+              </button>
+            </div>
+          </>
         )}
-        <div className="hive-controls">
-          {readOnly ? (
-            <button className="ghost-button" onClick={() => openMap(map)}>
-              Make an editable copy
-            </button>
-          ) : (
-            <button className="ghost-button" onClick={saveDraft}>
-              Save on this device
-            </button>
-          )}
-          {admin && (
-            <button className="ghost-button" onClick={publish}>
-              {publicId ? "Update published map" : "Publish map"}
-            </button>
-          )}
-          <button
-            className="gold-button"
-            onClick={() => {
-              const named = namedMap();
-              if (named) downloadMap(named);
-            }}
-          >
-            Download PNG
-          </button>
-        </div>
       </fieldset>
       <dialog
         ref={dialog}

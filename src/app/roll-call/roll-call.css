@@ -472,3 +472,8 @@
   border-radius: inherit;
 }
 .session-card:focus-within { outline: 2px solid var(--gold); }
+
+.session-source {
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -25,6 +25,7 @@ type Source = {
   participants?: { gameName: string }[];
 };
 type Sheet = {
+  completedEvent?: Source;
   excluded?: Record<string, true>;
   title?: string;
   start?: Date;
@@ -58,6 +59,57 @@ function schedule(sheet?: Sheet, event?: Source) {
   };
 }
 
+async function preserveCompletedEvents(
+  sheets: Collections["sheets"],
+  events: (Source & { _id: mongoose.Types.ObjectId })[],
+) {
+  if (!events.length) return;
+  await sheets.bulkWrite(
+    events.map((event) => {
+      const snapshot: Source = {
+        title: event.title,
+        date: event.startsAt ?? event.date,
+        endsAt: event.endsAt,
+        durationMinutes: event.durationMinutes,
+        hidden: event.hidden !== false,
+        archived: true,
+        votingEnabled: true,
+        maxParticipants: event.maxParticipants,
+        participants: (event.participants ?? []).map(({ gameName }) => ({
+          gameName,
+        })),
+      };
+      return {
+        updateOne: {
+          filter: { _id: event._id },
+          update: [
+            {
+              $set: {
+                completedEvent: {
+                  $ifNull: ["$completedEvent", { $literal: snapshot }],
+                },
+              },
+            },
+          ],
+          upsert: true,
+        },
+      };
+    }),
+    { ordered: false },
+  );
+}
+
+export async function preserveCompletedEvent(
+  event: Source & { _id: mongoose.Types.ObjectId },
+) {
+  if (
+    event.votingEnabled === true &&
+    schedule(undefined, event).end <= Date.now()
+  ) {
+    await preserveCompletedEvents(collections().sheets, [event]);
+  }
+}
+
 async function readRegister(
   { events, sheets, members }: Collections,
   admin: boolean,
@@ -84,8 +136,27 @@ async function readRegister(
     sheets.find().toArray(),
     admin ? members.find().toArray() : [],
   ]);
+  const now = Date.now();
+  const settings = new Map(
+    records.map((record) => [String(record._id), record]),
+  );
+  const completed = sources.filter(
+    (event) =>
+      !settings.get(String(event._id))?.completedEvent &&
+      schedule(undefined, event).end <= now,
+  );
+  await preserveCompletedEvents(sheets, completed);
+  const liveSources = sources.filter(
+    (event) => !settings.get(String(event._id))?.completedEvent,
+  );
+  const snapshots = records.flatMap((record) =>
+    record.completedEvent && (admin || record.completedEvent.hidden === false)
+      ? [{ ...record.completedEvent, _id: record._id }]
+      : [],
+  );
+  const eventSources = [...liveSources, ...snapshots];
   const eventTitles = new Set([
-    ...sources.map((event) => identify(event.title)),
+    ...eventSources.map((event) => identify(event.title)),
     ...records.flatMap((sheet) => (sheet.title ? [identify(sheet.title)] : [])),
   ]);
   const names = new Map(
@@ -94,8 +165,6 @@ async function readRegister(
       .map((member) => [member._id, member.name]),
   );
   const discovered = new Map<string, string>();
-  const settings = new Map(records.map((r) => [String(r._id), r]));
-  const now = Date.now();
   function assemble(id: string, sheet?: Sheet, event?: Source): Session {
     const signup = new Map<string, string>();
     for (const p of event?.participants || []) {
@@ -124,17 +193,17 @@ async function readRegister(
       .filter((row) => !sheet?.excluded?.[row.key])
       .sort((a, b) => a.name.localeCompare(b.name));
     const { start, end } = schedule(sheet, event);
+    const ended = !!sheet?.completedEvent || now >= (event ? schedule(undefined, event).end : end);
     return {
       id,
       capacity: sheet?.capacity ?? (event?.maxParticipants === 20 ? 20 : 25),
       end: new Date(end).toISOString(),
-      phase:
-        now < start.getTime()
+      phase: ended
+        ? "Ended"
+        : now < start.getTime()
           ? "Yet to start"
-          : now < end
-            ? "In progress"
-            : "Ended",
-      section: now >= end ? "history" : "upcoming",
+          : "In progress",
+      section: ended ? "history" : "upcoming",
       linked: !!event,
       archived: !!event?.archived,
       title: sheet?.title ?? event!.title,
@@ -143,7 +212,7 @@ async function readRegister(
     };
   }
   const sessions = [
-    ...sources.flatMap((event) => {
+    ...eventSources.flatMap((event) => {
       const id = String(event._id);
       const session = assemble(id, settings.get(id), event);
       // A withdrawn occurrence must never appear as a live signup.
@@ -228,7 +297,7 @@ export async function changeRegister(
   if (typeof change.id !== "string" || !/^[a-f0-9]{24}$/.test(change.id))
     return { error: "Choose a valid session." };
   const _id = new mongoose.Types.ObjectId(change.id);
-  const [source, sheet] = await Promise.all([
+  const [event, sheet] = await Promise.all([
     db.events.findOne(
       { _id },
       {
@@ -246,6 +315,7 @@ export async function changeRegister(
     ),
     db.sheets.findOne({ _id }),
   ]);
+  const source = sheet?.completedEvent ?? event;
   if (change.kind !== "create" && !source?.votingEnabled && !sheet?.standalone)
     return { error: "This session could not be found." };
   const rosterKeys = new Set(Object.keys(sheet?.manual ?? {}));
@@ -364,7 +434,10 @@ export async function changeRegister(
   }
   if (change.kind !== "status" && change.kind !== "bulk-status")
     return { error: "Unknown attendance change." };
-  if (Date.now() < schedule(sheet ?? undefined, source ?? undefined).end)
+  if (
+    !sheet?.completedEvent &&
+    Date.now() < schedule(sheet ?? undefined, source ?? undefined).end
+  )
     return { error: "Attendance can be marked after the event ends." };
   const updates = change.kind === "status" ? [change] : change.updates;
   if (

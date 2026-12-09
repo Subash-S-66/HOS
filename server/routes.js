@@ -79,6 +79,8 @@ const createDueRecurringEvents = async (now = new Date()) => {
     const nextStart = new Date(claimed.startsAt);
     do nextStart.setTime(nextStart.getTime() + interval); while (nextStart <= now);
     try {
+      const { preserveCompletedEvent } = await import("./roll-call.mts");
+      await preserveCompletedEvent(claimed);
       await Event.create({
         title: claimed.title,
         description: claimed.description,
@@ -816,7 +818,12 @@ router.delete(
   [param('id').isMongoId()],
   validate,
   asyncRoute(async (req, res) => {
-    await Event.updateOne({ _id: req.params.id }, { $set: { hidden: true, archived: true, nextOccurrenceCreated: true } });
+    const event = await Event.findById(req.params.id).lean();
+    if (event) {
+      const { preserveCompletedEvent } = await import('./roll-call.mts');
+      await preserveCompletedEvent(event);
+      await Event.updateOne({ _id: event._id }, { $set: { hidden: true, archived: true, nextOccurrenceCreated: true } });
+    }
     res.status(204).end();
   }),
 );
