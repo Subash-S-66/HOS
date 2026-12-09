@@ -50,7 +50,7 @@ const stations = [
     image: "rider",
     icon: Flag,
   },
-  {title:"Hive Map",text:"Plan member positions and share your layout.",href:"/hive-map",image:"tools",icon:Grid3X3},
+  {title:"Hive Map",text:"Plan member positions and share your layout.",href:"/hive-map",image:"hive-map",icon:Grid3X3},
   {title:"Tools",text:"Open the alliance toolkit.",href:"/tools",image:"tools",icon:Wrench},
   {title:"Gallery",text:"Browse the alliance collection.",href:"/gallery",image:"gallery",icon:Images},
   {title:"Alliance chat",text:"Talk with your alliance.",href:"/chat",image:"citadel",icon:MessageSquare},
@@ -77,9 +77,10 @@ function Headquarters() {
     { title: "Discord", image: "discord", icon: MessageSquare, text: "Join the alliance on Discord.", href: socialUrl(config.discordUrl) },
     { title: "YouTube", image: "youtube", icon: Play, text: "Watch alliance videos.", href: youtube },
   ];
+  const compassStations = stations.filter(({ title }) => title !== "Members");
   const compass = youtube
-    ? [...stations, { title: "YouTube", href: youtube, icon: Play }]
-    : stations;
+    ? [...compassStations, { title: "YouTube", href: youtube, icon: Play }]
+    : compassStations;
   return (
     <>
       <section className="citadel">
