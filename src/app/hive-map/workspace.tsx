@@ -14,6 +14,7 @@ import {
   activeLegend,
   downloadMap,
   hiveLayout,
+  maxHiveSpots,
   ink,
   type HiveMap,
   type Member,
@@ -154,6 +155,10 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   }
 
   function saveDraft() {
+    if (map.slots.length > maxHiveSpots) {
+      setError("Resize this map to 36 spots or fewer before saving.");
+      return;
+    }
     const named = namedMap();
     if (!named) return;
     const id = draftId || crypto.randomUUID();
@@ -174,6 +179,10 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   }
 
   async function publish() {
+    if (map.slots.length > maxHiveSpots) {
+      setError("Resize this map to 36 spots or fewer before publishing.");
+      return;
+    }
     const named = namedMap();
     if (!named) return;
     setBusy(true);
@@ -201,7 +210,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   }
 
   function resize(count: number) {
-    if (!Number.isInteger(count) || count < 1 || count > 100) return;
+    if (!Number.isInteger(count) || count < 1 || count > maxHiveSpots) return;
     if (map.slots.slice(count).some(Boolean)) {
       setError(
         "Remove members from the last spots before making the grid smaller.",
@@ -348,7 +357,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
                         type="number"
                         name="spots"
                         min={1}
-                        max={100}
+                        max={maxHiveSpots}
                         required
                         defaultValue={map.slots.length}
                       />
@@ -359,7 +368,11 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
               )}
             </div>
             <ul
-              className="hive-grid"
+              className={
+                columns === 6 && map.slots.length <= maxHiveSpots
+                  ? "hive-grid hive-grid-six"
+                  : "hive-grid"
+              }
               aria-label="Hive spots"
               style={
                 {

@@ -30,9 +30,12 @@ export function ink(color: string) {
     : "#fff";
 }
 
+export const maxHiveSpots = 36;
+
 export function hiveLayout(count: number) {
-  const columns = Math.min(5, count);
-  const rows = count === 20 ? 5 : Math.ceil(count / columns);
+  const columns = count > 25 ? 6 : Math.min(5, count);
+  const rows =
+    count === 20 ? 5 : Math.max(count > 25 ? 6 : 1, Math.ceil(count / columns));
   const cells = Array.from(
     { length: count === 20 ? 25 : count },
     (_, index) => ({

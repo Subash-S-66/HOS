@@ -7,7 +7,7 @@ function parseMap(input) {
   const title = typeof input?.title === 'string' ? input.title.trim() : '';
   const { slots, legend } = input ?? {};
   if (!title || title.length > 80 || !Array.isArray(slots) || slots.length < 1 ||
-      slots.length > 100 || !Array.isArray(legend) || legend.length > 100) return null;
+      slots.length > 36 || !Array.isArray(legend) || legend.length > 36) return null;
 
   const validMember = member => member === null || (
     typeof member?.name === 'string' && member.name.trim().length > 0 &&

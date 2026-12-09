@@ -148,3 +148,8 @@
 .hive-member-list button:is(:hover, :focus-visible) {
   background: rgb(255 255 255 / 12%);
 }
+
+.hive-grid-six {
+  aspect-ratio: 1;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+}
