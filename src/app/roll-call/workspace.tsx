@@ -558,11 +558,18 @@ function MemberStats({
     .sort(([, a], [, b]) => a.name.localeCompare(b.name));
   return (
     <section className="roll-panel" aria-label="Member stats">
-      {addMembers && (
-        <div className="roll-member-tools">
+      <div className="roll-member-tools">
+        {addMembers ? (
           <AddMembers apply={addMembers} />
-        </div>
-      )}
+        ) : (
+          <Link
+            className="ghost-button"
+            href="/admin/login?returnTo=roll-call&tab=members"
+          >
+            Admin sign in
+          </Link>
+        )}
+      </div>
       <label>
         Search member stats
         <input
@@ -596,16 +603,18 @@ function MemberStats({
 export default function RollCallWorkspace({
   requested,
   startEditing,
+  startInMemberStats,
 }: {
   requested: string;
   startEditing: boolean;
+  startInMemberStats: boolean;
 }) {
   const [data, setData] = useState<Register>();
   const canEdit = data?.canEdit === true;
   const dialog = useRef<HTMLDialogElement>(null);
   const memberDialog = useRef<HTMLDialogElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [showStats, setShowStats] = useState(false);
+  const [showStats, setShowStats] = useState(startInMemberStats);
   const [editingRoster, setEditingRoster] = useState(startEditing);
   const [pinned, setPinned] = useState(requested);
   const [section, setSection] = useState<Section>("upcoming");

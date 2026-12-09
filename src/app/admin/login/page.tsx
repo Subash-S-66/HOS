@@ -5,7 +5,12 @@ import AdminLoginForm from "./login-form";
 export default async function AdminLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ returnTo?: string; event?: string; edit?: string }>;
+  searchParams: Promise<{
+    returnTo?: string;
+    event?: string;
+    edit?: string;
+    tab?: string;
+  }>;
 }) {
   const [params, session] = await Promise.all([
     searchParams,
@@ -21,6 +26,7 @@ export default async function AdminLoginPage({
     ) {
       query.set("event", params.event);
     }
+    if (params.tab === "members") query.set("tab", "members");
     if (params.edit === "1") query.set("edit", "1");
     destination = "/roll-call" + (query.size ? "?" + query : "");
   }

@@ -9,9 +9,9 @@ export const metadata = {
 export default async function RollCallPage({
   searchParams,
 }: {
-  searchParams: Promise<{ event?: string; edit?: string }>;
+  searchParams: Promise<{ event?: string; edit?: string; tab?: string }>;
 }) {
-  const { event: requested, edit } = await searchParams;
+  const { event: requested, edit, tab } = await searchParams;
   const id =
     typeof requested === "string" && /^[a-f0-9]{24}$/.test(requested)
       ? requested
@@ -19,7 +19,8 @@ export default async function RollCallPage({
   return (
     <>
       <RollCallWorkspace
-        requested={id}
+        requested={tab === "members" ? "" : id}
+        startInMemberStats={tab === "members"}
         startEditing={edit === "1"}
       />
       <aside className="roll-legend" aria-label="Attendance color guide">
