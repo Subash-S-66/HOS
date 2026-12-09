@@ -1082,14 +1082,14 @@ export default function AdminDashboard({ username }: { username: string }) {
   return (
     <div className="min-h-screen bg-[#090505] p-3 sm:p-6">
       <div className="mx-auto flex max-w-7xl gap-4">
-        <aside className="glass-panel sticky top-4 hidden h-[calc(100vh-2rem)] w-60 shrink-0 rounded-2xl p-3 lg:block">
+        <aside className="glass-panel sticky top-4 hidden h-[calc(100dvh-2rem)] w-60 shrink-0 flex-col rounded-2xl p-3 lg:flex">
           <div className="p-3">
             <p className="font-bold tracking-widest text-white">
               HOS <span className="text-hos-red">CONTROL</span>
             </p>
             <p className="mt-1 text-xs text-zinc-500">Signed in as {username}</p>
           </div>
-          <nav className="mt-3 space-y-1">
+          <nav className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain">
             <Link href="/roll-call" className="block px-3 py-2 text-sm text-hos-red">Open Roll Call ↗</Link>
             <Link href="/hive-map" className="block px-3 py-2 text-sm text-hos-red">Manage Hive Maps ↗</Link>
             {sections.map(({ name, icon: Icon }) => (
@@ -1110,7 +1110,7 @@ export default function AdminDashboard({ username }: { username: string }) {
           </nav>
           <button
             onClick={logout}
-            className="absolute bottom-5 flex items-center gap-2 px-3 text-sm text-red-500 hover:text-red-400"
+            className="mt-2 flex min-h-11 shrink-0 items-center gap-2 border-t border-white/15 px-3 text-sm text-red-400 hover:text-red-300"
           >
             <LogOut size={15} />
             Logout
@@ -1126,23 +1126,25 @@ export default function AdminDashboard({ username }: { username: string }) {
         )}
 
         <aside
-          className={`glass-panel fixed inset-y-3 left-3 z-50 w-64 rounded-2xl p-3 transition-transform duration-200 lg:hidden ${
+          className={`glass-panel fixed inset-y-3 left-3 z-50 flex w-64 flex-col rounded-2xl p-3 transition-transform duration-200 lg:hidden ${
             mobileMenuOpen ? "translate-x-0" : "translate-x-[-110%]"
           }`}
+          inert={!mobileMenuOpen}
         >
-          <div className="mb-2 flex items-center justify-between p-2">
+          <div className="mb-2 flex shrink-0 items-center justify-between p-2">
             <p className="font-bold tracking-widest text-white">
               HOS <span className="text-hos-red">CONTROL</span>
             </p>
             <button
               onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close admin menu"
               className="rounded-lg border border-white/15 p-1.5 text-zinc-300"
             >
               <X size={16} />
             </button>
           </div>
           <p className="mb-3 px-2 text-xs text-zinc-500">Signed in as {username}</p>
-          <nav className="space-y-1">
+          <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain">
             <Link href="/roll-call" className="block px-3 py-2 text-sm text-hos-red">Open Roll Call ↗</Link>
             <Link href="/hive-map" className="block px-3 py-2 text-sm text-hos-red">Manage Hive Maps ↗</Link>
             {sections.map(({ name, icon: Icon }) => (
@@ -1166,7 +1168,7 @@ export default function AdminDashboard({ username }: { username: string }) {
           </nav>
           <button
             onClick={logout}
-            className="absolute bottom-5 flex items-center gap-2 px-3 text-sm text-red-500 hover:text-red-400"
+            className="mt-2 flex min-h-11 shrink-0 items-center gap-2 border-t border-white/15 px-3 text-sm text-red-400 hover:text-red-300"
           >
             <LogOut size={15} />
             Logout
