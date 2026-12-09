@@ -25,6 +25,16 @@ type Draft = HiveMap & { id: string };
 type Listing = Pick<PublishedMap, "_id" | "title" | "hidden">;
 const storageKey = "hos-hive-maps";
 const memberStorageKey = "hos-hive-local-members";
+function readDrafts(): Draft[] {
+  const stored = localStorage.getItem(storageKey);
+  try {
+    const saved: unknown = JSON.parse(stored ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
 const normalizeName = (name: string) =>
   name.normalize("NFKC").trim().toLowerCase();
 const blankMap = (): HiveMap => ({
@@ -52,6 +62,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const readOnly = Boolean(publicId) && !admin;
   const selectedMap = published.find((entry) => entry._id === publicId);
+  const selectedDraft = drafts.find((entry) => entry.id === draftId);
   const legend = activeLegend(map);
   const { columns, cells } = hiveLayout(map.slots.length);
 
@@ -78,8 +89,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
     let mounted = true;
     const timer = window.setTimeout(() => {
       try {
-        const saved = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
-        if (Array.isArray(saved)) setDrafts(saved);
+        setDrafts(readDrafts());
         const names: unknown = JSON.parse(
           localStorage.getItem(memberStorageKey) ?? "[]",
         );
@@ -166,11 +176,11 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
     const named = namedMap();
     if (!named) return;
     const id = draftId || crypto.randomUUID();
-    const next = [
-      { ...named, id },
-      ...drafts.filter((draft) => draft.id !== id),
-    ];
     try {
+      const next = [
+        { ...named, id },
+        ...readDrafts().filter((draft) => draft.id !== id),
+      ];
       localStorage.setItem(storageKey, JSON.stringify(next));
       setDrafts(next);
       setDraftId(id);
@@ -179,6 +189,27 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
       setError(
         "This browser could not save the map. You can still download it.",
       );
+    }
+  }
+
+  function deleteDraft() {
+    if (
+      !selectedDraft ||
+      !window.confirm(`Delete “${selectedDraft.title}” from this device?`)
+    ) {
+      return;
+    }
+
+    setError("");
+    setNotice("");
+    try {
+      const next = readDrafts().filter((draft) => draft.id !== selectedDraft.id);
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setDrafts(next);
+      setDraftId("");
+      setNotice("Saved copy deleted from this device.");
+    } catch {
+      setError("This browser could not delete the saved copy.");
     }
   }
 
@@ -365,6 +396,11 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
                 ))}
               </select>
             </label>
+          )}
+          {selectedDraft && (
+            <button className="ghost-button hive-error" onClick={deleteDraft}>
+              Delete saved copy
+            </button>
           )}
           {!admin && (
             <Link
