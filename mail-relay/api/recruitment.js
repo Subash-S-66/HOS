@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import nodemailer from "nodemailer";
 
 const MAX_PAYLOAD_BYTES = 48 * 1024;
 const MAX_CLOCK_SKEW_SECONDS = 300;
@@ -22,9 +23,10 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed." });
   }
-  const { RESEND_API_KEY, MAIL_FROM, APPLICATION_EMAIL_TO, MAIL_RELAY_SECRET } = process.env;
+  const { SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM, APPLICATION_EMAIL_TO, MAIL_RELAY_SECRET } = process.env;
+  const port = Number(process.env.SMTP_PORT || 465);
   const recipients = (APPLICATION_EMAIL_TO ?? "").split(",").map(address => address.trim().toLowerCase());
-  if (!RESEND_API_KEY || !isEmail(MAIL_FROM) || !recipients.every(isEmail) ||
+  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || ![465, 587].includes(port) || !isEmail(MAIL_FROM) || !recipients.every(isEmail) ||
       !/^[a-f0-9]{64}$/i.test(MAIL_RELAY_SECRET ?? "")) {
     return res.status(503).json({ error: "Mail relay is unavailable." });
   }
@@ -61,30 +63,31 @@ export default async function handler(req, res) {
     : "HOS Recruitment";
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(8500),
-      headers: {
-        Authorization: "Bearer " + RESEND_API_KEY,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `hos-recruitment/${mail.applicationId}/${mail.kind}`,
-      },
-      body: JSON.stringify({
-        from: `${sender} <${MAIL_FROM}>`,
-        to: [recipient],
-        ...(leadership ? { reply_to: mail.applicant } : {}),
-        subject: leadership ? "New HOS recruitment application" : "HOS application confirmation",
-        html: mail.html,
-      }),
+    const transporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port,
+      secure: port === 465,
+      requireTLS: port === 587,
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
+      tls: { minVersion: "TLSv1.2" },
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 7000,
+      dnsTimeout: 5000,
+      disableFileAccess: true,
+      disableUrlAccess: true,
     });
-    if (!response.ok) {
-      console.error("Recruitment provider rejected email", { kind: mail.kind, status: response.status });
-      return res.status(502).json({ error: "Email delivery failed." });
-    }
+    await transporter.sendMail({
+      from: { name: sender, address: MAIL_FROM },
+      to: [recipient],
+      ...(leadership ? { replyTo: mail.applicant } : {}),
+      subject: leadership ? "New HOS recruitment application" : "HOS application confirmation",
+      html: mail.html,
+      messageId: `<hos-recruitment.${mail.applicationId}.${mail.kind}@${MAIL_FROM.split("@")[1]}>`,
+    });
     return res.status(200).json({ ok: true });
   } catch {
-    console.error("Recruitment provider request failed", { kind: mail.kind });
+    console.error("Recruitment SMTP delivery failed", { kind: mail.kind });
     return res.status(502).json({ error: "Email delivery failed." });
   }
 }

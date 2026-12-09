@@ -19,7 +19,7 @@ async function sendRecruitmentMail(mail) {
   const response = await fetch(url, {
     method: 'POST',
     redirect: 'error',
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(20000),
     headers: {
       'Content-Type': 'application/json',
       'X-HOS-Timestamp': timestamp,

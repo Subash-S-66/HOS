@@ -1,19 +1,20 @@
 # HOS recruitment mail relay
 
 Render sends signed HTTPS requests to this separate Vercel project. The relay
-sends the leadership notification and applicant receipt through Resend's HTTPS
-API. The existing HOS frontend stays in its own Vercel project.
+uses your SMTP account to send the leadership notification and applicant receipt.
+The existing HOS frontend stays in its own Vercel project.
 
-## 1. Set up the sending domain
+## 1. Prepare SMTP
 
-Verify a domain in [Resend](https://resend.com/domains) by adding its DNS records.
-Create a sending API key scoped to that domain. Use an address on the verified
-domain as `MAIL_FROM`. Generate a separate relay secret with
-`openssl rand -hex 32`.
+Use your mail provider's SMTP hostname, account name, and SMTP password. Use port
+465 for implicit TLS or 587 for required STARTTLS. Set `MAIL_FROM` to the
+mailbox address or an alias the SMTP account is authorized to send from. For
+Gmail, use `smtp.gmail.com` and an app password when your account supports it.
+Generate a separate relay secret with `openssl rand -hex 32`.
 
 ## 2. Deploy the relay to Vercel
 
-Create a new Vercel project by importing the **HOS** repository.
+Create a separate Vercel project by importing the **HOS** repository.
 
 | Setting | Value |
 | --- | --- |
@@ -26,23 +27,22 @@ Create a new Vercel project by importing the **HOS** repository.
 Set the **Production** environment variables in [.env.example](.env.example).
 `APPLICATION_EMAIL_TO` is a comma-separated allowlist of leadership addresses.
 The first address is the default. Deploy and copy the production domain. Render
-must be able to reach this project's production endpoint over HTTPS. The
-endpoint authenticates Render independently with the shared secret.
+must be able to reach this project's production endpoint over HTTPS.
 
 ## 3. Connect Render
 
 Add the values in [the Render template](../server/.env.relay.example) to the
 existing backend service. The relay URL includes `/api/recruitment`. Paste the
-same relay secret into Render. Keep the Resend key in the mail relay project.
+same relay secret into Render. Keep SMTP credentials in the relay project.
 If the Admin dashboard or Render sets a recipient override, include that
 address in the relay's leadership allowlist.
 
 Redeploy the Render backend, then submit a test application using an inbox you
-control. Confirm that both messages appear in the Resend activity log. An
-application is still saved if delivery fails. Render logs the application ID
-and which message failed. The relay logs the provider status without logging
-application contents or secrets.
+control. Verify both emails. An application is saved even if delivery fails.
+Render logs the application ID and which message failed. The relay logs a
+generic SMTP failure without logging application contents or credentials.
 
-The relay accepts only signed, time-limited recruitment requests. Resend
-idempotency keys deduplicate the notification and receipt separately per
-application. Rotate the shared secret on both hosts together.
+The relay accepts signed recruitment requests within five minutes of signing.
+SMTP uses a stable Message-ID for each application and message type. Delivery
+deduplication depends on the mail provider. Rotate the shared secret on both
+hosts together.
