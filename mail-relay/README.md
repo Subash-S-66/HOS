@@ -21,8 +21,13 @@ Create a separate Vercel project by importing the **HOS** repository.
 | Production branch | `feature/roll-call-hq`, or the branch containing this relay |
 | Root directory | `mail-relay` |
 | Framework preset | Other |
-| Build and output overrides | Leave unset |
+| Build and output overrides | Disable both overrides |
 | Node.js version | 24.x |
+
+The relay uses a native Vercel Node.js function. Its local `vercel.json` selects
+**Other** and skips the application build. If the Vercel log says `next build`,
+set the framework and clear the build override on the **relay** project, then
+deploy this branch again.
 
 Set the **Production** environment variables in [.env.example](.env.example).
 `APPLICATION_EMAIL_TO` is a comma-separated allowlist of leadership addresses.
