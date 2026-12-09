@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, Clock, Users, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import Link from "next/link";
 import { api } from "@/lib/api";
 import { EventCountdown, ParticipationCountdown } from "@/components/EventCountdown";
 import { PageLoader } from "@/components/PageLoader";
@@ -245,7 +244,6 @@ export default function Page() {
                      )}
                   </>
                 )}
-                {event.votingEnabled && <Link href={'/roll-call?event='+event._id} onClick={e=>e.stopPropagation()} className="mt-4 inline-flex text-sm text-hos-red underline underline-offset-4">Open Roll Call ↗</Link>}
               </article>
             );
           })}
