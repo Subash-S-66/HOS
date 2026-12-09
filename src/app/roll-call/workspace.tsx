@@ -299,7 +299,7 @@ function Directory({
         <ul className="member-list" aria-label="Saved members">
           {data.members.map((member) => (
             <li key={member.key} className="member-directory-row">
-              {renaming === member.key ? (
+              {data.canEdit && renaming === member.key ? (
                 <form
                   className="roll-buttons"
                   onSubmit={async (event) => {
@@ -332,7 +332,7 @@ function Directory({
               ) : (
                 <>
                   <strong>{member.name}</strong>
-                  {deleting === member.key ? (
+                  {!data.canEdit ? null : deleting === member.key ? (
                     <>
                       <button
                         type="button"
@@ -771,7 +771,7 @@ export default function RollCallWorkspace({
                 members={data.members}
                 addMembers={canEdit ? apply : undefined}
               />
-              {canEdit && <Directory data={data} apply={apply} />}
+              <Directory data={data} apply={apply} />
             </>
           ) : (
             <>

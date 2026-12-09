@@ -104,10 +104,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
     void loadRegister()
       .then((register) => {
         if (!mounted) return;
-        const names = admin
-          ? register.members
-          : register.sessions.flatMap((session) => session.rows);
-        setRollCallNames(names.map((member) => member.name));
+        setRollCallNames(register.members.map((member) => member.name));
       })
       .catch(() => {
         // Local names and manual entry remain available when Roll Call is offline.

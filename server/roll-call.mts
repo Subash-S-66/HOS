@@ -149,7 +149,11 @@ async function readRegister(
       )
       .toArray(),
     sheets.find({ deletedAt: { $exists: false } }).toArray(),
-    admin ? members.find().toArray() : [],
+    members
+      .find(admin ? {} : { deleted: { $ne: true } }, {
+        projection: { name: 1, deleted: 1 },
+      })
+      .toArray(),
   ]);
   const settings = new Map(
     records.map((record) => [String(record._id), record]),
