@@ -124,7 +124,7 @@ export function downloadMap(map: HiveMap) {
     let y = gridBottom + 18;
     ctx.font = "bold 28px sans-serif";
     ctx.fillStyle = "#161616";
-    ctx.fillText("Color legend", inset, y);
+    ctx.fillText("Color role/description", inset, y);
     y += 40;
     ctx.font = "22px sans-serif";
     for (const role of legend) {

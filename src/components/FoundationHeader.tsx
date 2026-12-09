@@ -90,7 +90,7 @@ export default function FoundationHeader() {
           {navigationLinks()}
           <ThemeButton />
           <Link
-            href="/admin/login"
+            href="/admin" prefetch={false}
             className="ml-1 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-black uppercase tracking-wider text-red-400 transition hover:bg-white/10 hover:text-red-300"
           >
             <Shield size={15} />
@@ -101,7 +101,7 @@ export default function FoundationHeader() {
         <div className="ml-auto flex items-center gap-2 xl:hidden">
           <ThemeButton />
           <Link
-            href="/admin/login"
+            href="/admin" prefetch={false}
             aria-label="Admin login"
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-black uppercase tracking-wider text-red-400 transition hover:bg-white/10 hover:text-red-300"
           >

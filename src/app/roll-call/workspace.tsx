@@ -10,6 +10,7 @@ import { changeRegister, loadRegister } from "./actions";
 import {
   statuses,
   type Change,
+  type Member,
   type Register,
   type Section,
   type Session,
@@ -478,7 +479,13 @@ function BulkAttendance({
   );
 }
 
-function MemberStats({ sessions }: { sessions: Session[] }) {
+function MemberStats({
+  sessions,
+  members,
+}: {
+  sessions: Session[];
+  members: Member[];
+}) {
   const [query, setQuery] = useState("");
   const totals = new Map<
     string,
@@ -506,6 +513,19 @@ function MemberStats({ sessions }: { sessions: Session[] }) {
       total[row.status]++;
       totals.set(row.key, total);
     }
+  }
+  for (const member of members) {
+    const total = totals.get(member.key);
+    if (total) total.name = member.name;
+    else
+      totals.set(member.key, {
+        name: member.name,
+        joined: 0,
+        signed: 0,
+        played: 0,
+        absent: 0,
+        afk: 0,
+      });
   }
   const matches = [...totals.entries()]
     .filter(([, member]) =>
@@ -708,7 +728,7 @@ export default function RollCallWorkspace({
           </nav>
           {showStats ? (
             <>
-              <MemberStats sessions={data.sessions} />
+              <MemberStats sessions={data.sessions} members={data.members} />
               {canEdit && <Directory data={data} apply={apply} />}
             </>
           ) : (

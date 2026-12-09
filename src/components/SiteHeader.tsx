@@ -100,7 +100,7 @@ export default function SiteHeader() {
           )}
         </button>
         <ThemeButton />
-        <Link href="/admin/login" className="hq-admin">
+        <Link href="/admin" prefetch={false} className="hq-admin">
           <Shield size={14} /> Admin
         </Link>
         {open && (

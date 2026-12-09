@@ -413,8 +413,8 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
               })}
             </ul>
             {legend.length > 0 && (
-              <section className="hive-legend" aria-label="Color legend">
-                <h2>Color legend</h2>
+              <section className="hive-legend" aria-label="Color role/description">
+                <h2>Color role/description</h2>
                 {legend.map((role) => (
                   <div key={role.color} className="hive-role">
                     <span

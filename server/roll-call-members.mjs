@@ -9,6 +9,6 @@ export function memberKey(name) {
 export async function rememberSignup(db, gameName) {
   const name = gameName.trim().slice(0, 40);
   await db.collection('rollcallmembers').updateOne(
-    { _id: memberKey(name) }, { $setOnInsert: { name } }, { upsert: true },
+    { _id: memberKey(name) }, { $setOnInsert: { name }, $unset: { deleted: "" } }, { upsert: true },
   );
 }
