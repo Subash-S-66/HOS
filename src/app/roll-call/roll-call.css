@@ -492,3 +492,31 @@
 .member-directory-row button { min-height: 44px; }
 .member-stats-list { margin-top: 16px; }
 .member-stats-list .session-stats { margin-top: 4px; }
+
+.roll-member-tools {
+  margin-bottom: 18px;
+}
+.roll-member-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.roll-member-form textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  resize: vertical;
+}
+.roll-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.roll-page :is(.roll-member-tools, .roll-member-actions) button {
+  margin-top: 0;
+  min-height: 44px;
+}
+@media (max-width: 440px) {
+  .roll-member-actions > button {
+    flex: 1 1 auto;
+  }
+}

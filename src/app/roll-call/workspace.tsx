@@ -150,32 +150,40 @@ function AddMembers({
       setAdding(false);
     }
   }
-  return (
-    <>
+  if (!adding) {
+    return (
       <button
         type="button"
         className="ghost-button"
-        aria-expanded={adding}
-        onClick={() => setAdding(!adding)}
+        onClick={() => setAdding(true)}
       >
-        {adding ? "Cancel adding members" : "Add members"}
+        Add members
       </button>
-      {adding && (
-        <form onSubmit={add}>
-          <label>
-            Save game names
-            <textarea
-              required
-              rows={3}
-              value={names}
-              placeholder={"One name per line, or separate with commas"}
-              onChange={(e) => setNames(e.target.value)}
-            />
-          </label>
-          <button className="gold-button">Save members</button>
-        </form>
-      )}
-    </>
+    );
+  }
+  return (
+    <form className="roll-member-form" onSubmit={add}>
+      <label>
+        Save game names
+        <textarea
+          required
+          rows={3}
+          value={names}
+          placeholder="One name per line, or separate with commas"
+          onChange={(event) => setNames(event.target.value)}
+        />
+      </label>
+      <div className="roll-member-actions">
+        <button className="gold-button">Save members</button>
+        <button
+          type="button"
+          className="ghost-button"
+          onClick={() => setAdding(false)}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -496,9 +504,11 @@ function BulkAttendance({
 function MemberStats({
   sessions,
   members,
+  addMembers,
 }: {
   sessions: Session[];
   members: Member[];
+  addMembers?: Apply;
 }) {
   const [query, setQuery] = useState("");
   const totals = new Map<
@@ -548,6 +558,11 @@ function MemberStats({
     .sort(([, a], [, b]) => a.name.localeCompare(b.name));
   return (
     <section className="roll-panel" aria-label="Member stats">
+      {addMembers && (
+        <div className="roll-member-tools">
+          <AddMembers apply={addMembers} />
+        </div>
+      )}
       <label>
         Search member stats
         <input
@@ -742,12 +757,11 @@ export default function RollCallWorkspace({
           </nav>
           {showStats ? (
             <>
-              {canEdit && (
-                <div className="roll-tools">
-                  <AddMembers apply={apply} />
-                </div>
-              )}
-              <MemberStats sessions={data.sessions} members={data.members} />
+              <MemberStats
+                sessions={data.sessions}
+                members={data.members}
+                addMembers={canEdit ? apply : undefined}
+              />
               {canEdit && <Directory data={data} apply={apply} />}
             </>
           ) : (
