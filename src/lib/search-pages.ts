@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const siteUrl = new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.evonyhos1895.me");
-export const publicPages = {
+const publicPages = {
   "/": ["Evony Server 1895 | House of Spanking (HOS) Alliance", "House of Spanking (HOS) is an alliance on Evony Server 1895. Find alliance events, check attendance, explore SvS history, and apply to join."],
   "/events": ["Alliance Events", "Find HOS alliance events on Evony Server 1895, check the schedule, and sign up for battle."],
   "/gallery": ["Alliance Gallery", "Browse images shared by the House of Spanking community on Evony Server 1895."],
@@ -13,6 +13,11 @@ export const publicPages = {
   "/leaderboard": ["Alliance Leaderboard", "Check the publication status of the HOS alliance activity rankings for Evony Server 1895."],
 } as const;
 
+const noindexPages = new Set<string>(["/leaderboard", "/war"]);
+export const indexablePaths = Object.keys(publicPages).filter(
+  (path) => !noindexPages.has(path),
+);
+
 export function pageMetadata(path: keyof typeof publicPages): Metadata {
   const [label, description] = publicPages[path];
   const title = path === "/" ? label : label + " | HOS · Evony Server 1895";
@@ -20,6 +25,7 @@ export function pageMetadata(path: keyof typeof publicPages): Metadata {
   const images = [new URL("/brand/og-banner.png", siteUrl).href];
   return {
     title: { absolute: title }, description, alternates: { canonical: url },
+    ...(noindexPages.has(path) && { robots: { index: false, follow: true } }),
     openGraph: { type: "website", siteName: "HOS · Evony Server 1895", url, title, description, images },
     twitter: { card: "summary_large_image", title, description, images },
   };
