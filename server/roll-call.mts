@@ -84,18 +84,35 @@ async function readRegister(
     sheets.find().toArray(),
     admin ? members.find().toArray() : [],
   ]);
-  const names = new Map(directory.map((m) => [m._id, m.name]));
+  const eventTitles = new Set([
+    ...sources.map((event) => identify(event.title)),
+    ...records.flatMap((sheet) => (sheet.title ? [identify(sheet.title)] : [])),
+  ]);
+  const names = new Map(
+    directory
+      .filter((member) => !eventTitles.has(member._id))
+      .map((member) => [member._id, member.name]),
+  );
+  const discovered = new Map<string, string>();
   const settings = new Map(records.map((r) => [String(r._id), r]));
   const now = Date.now();
   function assemble(id: string, sheet?: Sheet, event?: Source): Session {
     const signup = new Map<string, string>();
     for (const p of event?.participants || []) {
-      if (p.gameName?.trim())
+      if (
+        typeof p.gameName === "string" &&
+        p.gameName.trim() &&
+        !eventTitles.has(identify(p.gameName))
+      )
         signup.set(identify(p.gameName), p.gameName.trim());
     }
     const roster = new Map([...Object.entries(sheet?.manual || {}), ...signup]);
     const rows = Array.from(roster, ([key, name]) => {
-      if (admin && !names.has(key)) names.set(key, name);
+      if (eventTitles.has(key)) return null;
+      if (admin && !names.has(key)) {
+        names.set(key, name);
+        discovered.set(key, name);
+      }
       return {
         key,
         name,
@@ -103,6 +120,7 @@ async function readRegister(
         status: sheet?.outcomes?.[key] || ("signed" as Status),
       };
     })
+      .filter((row) => row !== null)
       .filter((row) => !sheet?.excluded?.[row.key])
       .sort((a, b) => a.name.localeCompare(b.name));
     const { start, end } = schedule(sheet, event);
@@ -136,6 +154,11 @@ async function readRegister(
       .filter((r) => r.standalone)
       .map((r) => assemble(String(r._id), r)),
   ].sort((a, b) => a.start.localeCompare(b.start));
+  if (discovered.size)
+    await saveMembers(
+      { members },
+      Array.from(discovered, ([key, name]) => ({ key, name })),
+    );
   return {
     sessions,
     members: Array.from(names, ([key, name]) => ({ key, name })).sort((a, b) =>
@@ -148,7 +171,7 @@ export async function loadRegister(admin: boolean) {
   return readRegister(collections(), admin);
 }
 
-async function saveMembers(db: Collections, list: Member[]) {
+async function saveMembers(db: Pick<Collections, "members">, list: Member[]) {
   // Upsert by normalized game name so retries and overlapping imports converge.
   await db.members.bulkWrite(
     list.map(({ key, name }) => ({
@@ -182,6 +205,20 @@ export async function changeRegister(
       const key = identify(raw);
       if (!list.has(key)) list.set(key, raw.trim());
     }
+    const [events, sheets] = await Promise.all([
+      db.events.find({}, { projection: { title: 1 } }).toArray(),
+      db.sheets
+        .find({ title: { $exists: true } }, { projection: { title: 1 } })
+        .toArray(),
+    ]);
+    if (
+      [...events, ...sheets].some(
+        (event) => event.title && list.has(identify(event.title)),
+      )
+    )
+      return {
+        error: "Enter members’ in-game names instead of an event title.",
+      };
     await saveMembers(
       db,
       Array.from(list, ([key, name]) => ({ key, name })),
@@ -213,7 +250,10 @@ export async function changeRegister(
     return { error: "This session could not be found." };
   const rosterKeys = new Set(Object.keys(sheet?.manual ?? {}));
   for (const participant of source?.participants ?? []) {
-    if (participant.gameName?.trim())
+    if (
+      participant.gameName?.trim() &&
+      identify(participant.gameName) !== identify(source!.title)
+    )
       rosterKeys.add(identify(participant.gameName));
   }
   for (const key of Object.keys(sheet?.excluded ?? {})) rosterKeys.delete(key);

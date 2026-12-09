@@ -114,6 +114,7 @@ function Directory({
   session?: Session;
   apply: Apply;
 }) {
+  const [adding, setAdding] = useState(false);
   const [names, setNames] = useState("");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -135,26 +136,39 @@ function Directory({
         { kind: "members", names: list },
         "Members saved to the directory.",
       )
-    )
+    ) {
       setNames("");
+      setQuery("");
+      setAdding(false);
+    }
   }
   return (
     <aside className="roll-panel directory">
       <Users size={20} />
       <h2>Member directory</h2>
-      <form onSubmit={add}>
-        <label>
-          Save game names
-          <textarea
-            required
-            rows={3}
-            value={names}
-            placeholder={"One name per line, or separate with commas"}
-            onChange={(e) => setNames(e.target.value)}
-          />
-        </label>
-        <button className="ghost-button">Save members</button>
-      </form>
+      <button
+        type="button"
+        className="ghost-button"
+        aria-expanded={adding}
+        onClick={() => setAdding(!adding)}
+      >
+        {adding ? "Cancel adding members" : "Add new members"}
+      </button>
+      {adding && (
+        <form onSubmit={add}>
+          <label>
+            Save game names
+            <textarea
+              required
+              rows={3}
+              value={names}
+              placeholder={"One name per line, or separate with commas"}
+              onChange={(e) => setNames(e.target.value)}
+            />
+          </label>
+          <button className="gold-button">Save members</button>
+        </form>
+      )}
       {session && (
         <>
           <hr />
@@ -213,7 +227,7 @@ function Directory({
               <p>
                 {data.members.length
                   ? "No matching members available to add."
-                  : "Save game names above to start your directory."}
+                  : "Use Add new members to start your directory."}
               </p>
             )}
           </div>
@@ -237,7 +251,13 @@ function Directory({
           </button>
         </>
       )}
-      {!session && <p>{data.members.length} saved members</p>}
+      {!session && (
+        <ul className="member-list" aria-label="Saved members">
+          {data.members.map((member) => (
+            <li key={member.key}>{member.name}</li>
+          ))}
+        </ul>
+      )}
     </aside>
   );
 }
@@ -388,6 +408,7 @@ export default function RollCallWorkspace({
       if (seq !== revision.current) return;
       setData(fresh);
       setError("");
+      return true;
     } catch {
       if (seq === revision.current)
         setError(
@@ -421,7 +442,12 @@ export default function RollCallWorkspace({
         setError(result.error);
         return false;
       }
-      await refresh();
+      if (!(await refresh())) {
+        setError(
+          "The change was saved, but the list could not refresh. Use Refresh roster to reload it.",
+        );
+        return false;
+      }
       setNotice(message);
       return true;
     } catch {
@@ -687,6 +713,7 @@ export default function RollCallWorkspace({
                         Close member picker
                       </button>
                       {error && <p role="alert">{error}</p>}
+                      {notice && <p role="status">{notice}</p>}
                       <Directory
                         key={active.id}
                         data={data}

@@ -769,6 +769,7 @@ router.post(
     if (participationClosesAt(event) <= now) return res.status(409).json({ error: 'Participation has already closed for this event.' });
     const availableEvent = { _id: event._id, archived: { $ne: true }, hidden: false, votingEnabled: true, endsAt: { $gt: now } };
     let updated;
+    let name;
     if (action === 'leave') {
       updated = await Event.findOneAndUpdate(
         availableEvent,
@@ -776,8 +777,11 @@ router.post(
         { returnDocument: 'after' },
       );
     } else {
-      const name = typeof gameName === 'string' ? gameName.trim().slice(0, 40) : '';
+      name = typeof gameName === 'string' ? gameName.trim().slice(0, 40) : '';
       if (!name) return res.status(422).json({ error: 'Your in-game name is required.' });
+      const { memberKey } = await import('./roll-call-members.mjs');
+      if (memberKey(name) === memberKey(event.title))
+        return res.status(422).json({ error: 'Enter your in-game name instead of the event title.' });
       // Update an existing entry first. If none exists, atomically add one only
       // when the participant id is still absent, preventing duplicate joins.
       updated = await Event.findOneAndUpdate(
@@ -799,7 +803,7 @@ router.post(
     if (!updated) return res.status(409).json({ error: 'Event participation changed. Please try again.' });
     if (action === 'join') {
       const { rememberSignup } = await import('./roll-call-members.mjs');
-      await rememberSignup(Event.db.db, gameName);
+      await rememberSignup(Event.db.db, name);
     }
     res.json(publicEvent(updated));
   }),
