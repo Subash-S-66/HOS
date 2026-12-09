@@ -108,11 +108,22 @@ async function initializeDb() {
   assertConfig();
   await mongoose.connect(mongoUri, { autoIndex: true });
   await mongoose.connection.db.collection('revokedAdminSessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+}
+
+let maintenance;
+function ensureMaintenance() {
+  maintenance ??= initializeMaintenance().catch(error => {
+    maintenance = undefined;
+    throw error;
+  });
+  return maintenance;
+}
+
+async function initializeMaintenance() {
   await User.updateMany({ socketId: { $ne: null } }, { $set: { socketId: null } });
   await seedSvs();
   await ensureSvsDates();
   await advanceSvsIfDue();
-  await createDueRecurringEvents();
 }
 
 const app = express();
@@ -147,6 +158,11 @@ app.disable('x-powered-by');
 app.use(async (req, res, next) => {
   try {
     await connectDb();
+    if (req.method === 'GET' && /^\/api\/roll-call\/?$/.test(req.path)) {
+      void ensureMaintenance().catch(() => console.error('Startup maintenance failed.'));
+    } else {
+      await ensureMaintenance();
+    }
     next();
   } catch (error) {
     next(error);

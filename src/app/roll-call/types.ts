@@ -25,7 +25,7 @@ export type Session = {
   archived: boolean;
   rows: (Member & { status: Status; source: boolean })[];
 };
-export type Register = { sessions: Session[]; members: Member[] };
+export type Register = { sessions: Session[]; members: Member[]; canEdit: boolean };
 export type Change =
   | {
       kind: "create" | "edit";

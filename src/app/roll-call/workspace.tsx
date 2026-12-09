@@ -546,18 +546,17 @@ function MemberStats({ sessions }: { sessions: Session[] }) {
 
 export default function RollCallWorkspace({
   requested,
-  canEdit,
   startEditing,
 }: {
   requested: string;
-  canEdit: boolean;
   startEditing: boolean;
 }) {
   const [data, setData] = useState<Register>();
+  const canEdit = data?.canEdit === true;
   const dialog = useRef<HTMLDialogElement>(null);
   const memberDialog = useRef<HTMLDialogElement>(null);
   const [showStats, setShowStats] = useState(false);
-  const [editingRoster, setEditingRoster] = useState(canEdit && startEditing);
+  const [editingRoster, setEditingRoster] = useState(startEditing);
   const [pinned, setPinned] = useState(requested);
   const [section, setSection] = useState<Section>("upcoming");
   const [mode, setMode] = useState<"view" | "edit" | "create">("view");

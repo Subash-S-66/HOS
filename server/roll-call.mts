@@ -251,6 +251,7 @@ async function readRegister(
       Array.from(discovered, ([key, name]) => ({ key, name })),
     );
   return {
+    canEdit: admin,
     sessions,
     members: Array.from(names, ([key, name]) => ({ key, name })).sort((a, b) =>
       a.name.localeCompare(b.name),
