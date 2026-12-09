@@ -25,7 +25,11 @@ export type Session = {
   archived: boolean;
   rows: (Member & { status: Status; source: boolean })[];
 };
-export type Register = { sessions: Session[]; members: Member[]; canEdit: boolean };
+export type Register = {
+  sessions: Session[];
+  members: Member[];
+  canEdit: boolean;
+};
 export type Change =
   | {
       kind: "create" | "edit";
@@ -34,6 +38,7 @@ export type Change =
       start: string;
       capacity: 20 | 25;
     }
+  | { kind: "delete-event"; id: string }
   | { kind: "rename-member"; key: string; name: string }
   | { kind: "delete-member"; key: string }
   | { kind: "members"; names: string[] }

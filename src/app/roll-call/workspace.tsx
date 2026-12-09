@@ -555,6 +555,7 @@ export default function RollCallWorkspace({
   const canEdit = data?.canEdit === true;
   const dialog = useRef<HTMLDialogElement>(null);
   const memberDialog = useRef<HTMLDialogElement>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [editingRoster, setEditingRoster] = useState(startEditing);
   const [pinned, setPinned] = useState(requested);
@@ -820,6 +821,7 @@ export default function RollCallWorkspace({
               onClose={(event) => {
                 if (event.target !== event.currentTarget) return;
                 setEditingRoster(false);
+                setConfirmDelete(false);
                 setSection(active.section);
                 setPinned("");
                 setMode("view");
@@ -866,7 +868,10 @@ export default function RollCallWorkspace({
                     ) : canEditActive ? (
                       <button
                         className="ghost-button"
-                        onClick={() => setEditingRoster(!editingRoster)}
+                        onClick={() => {
+                          setConfirmDelete(false);
+                          setEditingRoster(!editingRoster);
+                        }}
                       >
                         {editingRoster ? "Done editing" : "Edit Roll Call"}
                       </button>
@@ -895,6 +900,44 @@ export default function RollCallWorkspace({
                       </>
                     )}
                   </div>
+                  {canEditActive &&
+                    editingRoster &&
+                    !active.linked &&
+                    (confirmDelete ? (
+                      <div className="roll-buttons">
+                        <p>Delete {active.title} and remove its roster?</p>
+                        <button
+                          className="ghost-button"
+                          onClick={async () => {
+                            if (
+                              await apply(
+                                { kind: "delete-event", id: active.id },
+                                "Event deleted.",
+                              )
+                            ) {
+                              setConfirmDelete(false);
+                              setEditingRoster(false);
+                              setPinned("");
+                            }
+                          }}
+                        >
+                          Confirm delete
+                        </button>
+                        <button
+                          className="ghost-button"
+                          onClick={() => setConfirmDelete(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className="ghost-button"
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        Delete event
+                      </button>
+                    ))}
                   <AttendanceGrid
                     session={active}
                     canEdit={canEditActive && editingRoster}

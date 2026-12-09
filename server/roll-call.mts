@@ -10,6 +10,7 @@ import type {
   Status,
 } from "../src/app/roll-call/types";
 
+const defaultDurationMs = 2 * 60 * 60_000;
 const statuses = new Set(["signed", "played", "absent", "afk"]);
 
 type Source = {
@@ -27,6 +28,7 @@ type Source = {
   participants?: { gameName: string }[];
 };
 type Sheet = {
+  deletedAt?: Date;
   completedEvent?: Source;
   excluded?: Record<string, true>;
   title?: string;
@@ -59,7 +61,7 @@ function schedule(sheet?: Sheet, event?: Source) {
       : (event?.durationMinutes ?? 0) * 60_000;
   return {
     start,
-    end: start.getTime() + (duration > 0 ? duration : 2 * 60 * 60_000),
+    end: start.getTime() + (duration > 0 ? duration : defaultDurationMs),
   };
 }
 
@@ -146,7 +148,7 @@ async function readRegister(
         },
       )
       .toArray(),
-    sheets.find().toArray(),
+    sheets.find({ deletedAt: { $exists: false } }).toArray(),
     admin ? members.find().toArray() : [],
   ]);
   const settings = new Map(
@@ -369,6 +371,11 @@ export async function changeRegister(change: Change): Promise<ChangeResult> {
     ),
     db.sheets.findOne({ _id }),
   ]);
+  if (sheet?.deletedAt) {
+    return change.kind === "delete-event"
+      ? {}
+      : { error: "This event was deleted." };
+  }
   const source =
     event?.votingEnabled && schedule(undefined, event).end > Date.now()
       ? event
@@ -384,6 +391,26 @@ export async function changeRegister(change: Change): Promise<ChangeResult> {
         );
   if (timing && Date.now() >= timing.end)
     return { error: "This event is in History. Its attendance is locked." };
+  if (change.kind === "delete-event") {
+    if (event || sheet?.completedEvent || !sheet?.standalone)
+      return { error: "Only events created in Roll Call can be deleted here." };
+    const result = await db.sheets.updateOne(
+      {
+        _id,
+        standalone: true,
+        deletedAt: { $exists: false },
+        completedEvent: { $exists: false },
+        $expr: { $gt: [{ $add: ["$start", defaultDurationMs] }, "$$NOW"] },
+      },
+      [{ $set: { deletedAt: "$$NOW" } }],
+    );
+    return result.matchedCount
+      ? {}
+      : {
+          error:
+            "This event is no longer available to delete. Refresh Roll Call.",
+        };
+  }
   const rosterKeys = new Set(Object.keys(sheet?.manual ?? {}));
   for (const participant of source?.participants ?? []) {
     if (
@@ -396,6 +423,7 @@ export async function changeRegister(change: Change): Promise<ChangeResult> {
   // A competing admin must refresh before applying a stale roster or capacity.
   const snapshot = {
     _id,
+    deletedAt: { $exists: false },
     manual: sheet?.manual ?? { $exists: false },
     capacity: sheet?.capacity ?? { $exists: false },
     excluded: sheet?.excluded ?? { $exists: false },
