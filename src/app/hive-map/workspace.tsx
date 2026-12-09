@@ -22,7 +22,7 @@ import {
 } from "./map";
 
 type Draft = HiveMap & { id: string };
-type Listing = { _id: string; title: string };
+type Listing = Pick<PublishedMap, "_id" | "title" | "hidden">;
 const storageKey = "hos-hive-maps";
 const memberStorageKey = "hos-hive-local-members";
 const normalizeName = (name: string) =>
@@ -42,6 +42,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   const [draftId, setDraftId] = useState("");
   const [published, setPublished] = useState<Listing[]>([]);
   const [publicId, setPublicId] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
@@ -50,6 +51,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   const [member, setMember] = useState<Member>({ name: "", color: "#ffffff" });
   const dialog = useRef<HTMLDialogElement>(null);
   const readOnly = Boolean(publicId) && !admin;
+  const selectedMap = published.find((entry) => entry._id === publicId);
   const legend = activeLegend(map);
   const { columns, cells } = hiveLayout(map.slots.length);
 
@@ -104,8 +106,9 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
       .then(async (list) => {
         if (!mounted) return;
         setPublished(list);
-        if (!list.length) return;
-        const latest = await api<PublishedMap>("/hive-maps/" + list[0]._id);
+        const first = list.find((entry) => !entry.hidden) ?? list[0];
+        if (!first) return;
+        const latest = await api<PublishedMap>("/hive-maps/" + first._id);
         if (mounted) openMap(latest, "", latest._id);
       })
       .catch(() => {
@@ -125,6 +128,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
     setMap({ title: next.title, slots: next.slots, legend: next.legend });
     setDraftId(local);
     setPublicId(shared);
+    setConfirmDelete(false);
     setError("");
     setNotice("");
   }
@@ -195,14 +199,72 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
         },
       );
       setPublished((current) => [
-        { _id: saved._id, title: saved.title },
+        { _id: saved._id, title: saved.title, hidden: saved.hidden },
         ...current.filter((entry) => entry._id !== saved._id),
       ]);
       setPublicId(saved._id);
-      setNotice("Published for everyone.");
+      setNotice(
+        saved.hidden
+          ? "Saved. This map is hidden from visitors."
+          : "Published for everyone.",
+      );
     } catch (failure) {
       setError(
         failure instanceof Error ? failure.message : "Could not publish map.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleVisibility() {
+    if (!selectedMap) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const saved = await api<Listing>("/hive-maps/" + selectedMap._id, {
+        method: "PATCH",
+        body: JSON.stringify({ hidden: !selectedMap.hidden }),
+      });
+      setPublished((current) =>
+        current.map((entry) => (entry._id === saved._id ? saved : entry)),
+      );
+      setNotice(
+        saved.hidden
+          ? "Map hidden from visitors."
+          : "Map is visible to visitors.",
+      );
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not change map visibility.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deletePublished() {
+    if (!selectedMap) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/hive-maps/" + selectedMap._id, { method: "DELETE" });
+      setPublished((current) =>
+        current.filter((entry) => entry._id !== selectedMap._id),
+      );
+      setPublicId("");
+      setDraftId("");
+      setMap(blankMap());
+      setShowMap(false);
+      setConfirmDelete(false);
+      setNotice("Published map deleted.");
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : "Could not delete map.",
       );
     } finally {
       setBusy(false);
@@ -277,6 +339,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
                 {published.map((entry) => (
                   <option value={entry._id} key={entry._id}>
                     {entry.title}
+                    {admin && entry.hidden ? " (hidden)" : ""}
                   </option>
                 ))}
               </select>
@@ -312,6 +375,56 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
             </Link>
           )}
         </nav>
+        {admin && selectedMap && (
+          <section
+            className="hive-management"
+            aria-label="Manage published map"
+          >
+            <p>
+              {selectedMap.hidden
+                ? "Hidden from visitors"
+                : "Visible to visitors"}
+            </p>
+            {confirmDelete && (
+              <p id="hive-delete-warning">
+                Permanently delete “{selectedMap.title}”?
+              </p>
+            )}
+            <div className="hive-controls">
+              {confirmDelete ? (
+                <>
+                  <button
+                    className="ghost-button"
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="ghost-button hive-error"
+                    aria-describedby="hive-delete-warning"
+                    onClick={deletePublished}
+                  >
+                    Delete permanently
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className="ghost-button" onClick={toggleVisibility}>
+                    {selectedMap.hidden
+                      ? "Show to visitors"
+                      : "Hide from visitors"}
+                  </button>
+                  <button
+                    className="ghost-button hive-error"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    Delete map
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
         {error && (
           <p role="alert" className="hive-error">
             {error}
@@ -320,7 +433,11 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
         {notice && <p role="status">{notice}</p>}
         {busy && !showMap && <p role="status">Loading published maps…</p>}
         {!busy && !showMap && !error && (
-          <p>No hive maps have been published yet.</p>
+          <p>
+            {published.length
+              ? "Choose a published map to open it."
+              : "No published hive maps are available."}
+          </p>
         )}
         {showMap && (
           <>

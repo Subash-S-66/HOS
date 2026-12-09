@@ -27,6 +27,15 @@
 .hive-controls :is(button, a) {
   min-height: 44px;
 }
+.hive-management {
+  margin-block: 16px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.hive-management .hive-controls {
+  margin-bottom: 0;
+}
 .hive-page label {
   display: block;
   font-weight: 600;

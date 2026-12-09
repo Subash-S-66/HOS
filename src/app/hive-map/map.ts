@@ -4,7 +4,7 @@ export type HiveMap = {
   slots: (Member | null)[];
   legend: { color: string; description: string }[];
 };
-export type PublishedMap = HiveMap & { _id: string };
+export type PublishedMap = HiveMap & { _id: string; hidden?: boolean };
 
 export function activeLegend(map: HiveMap) {
   const colors = new Set(
