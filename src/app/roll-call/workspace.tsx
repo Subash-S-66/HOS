@@ -707,7 +707,10 @@ export default function RollCallWorkspace({
             </button>
           </nav>
           {showStats ? (
-            <MemberStats sessions={data.sessions} />
+            <>
+              <MemberStats sessions={data.sessions} />
+              {canEdit && <Directory data={data} apply={apply} />}
+            </>
           ) : (
             <>
               <div className="roll-tools">
@@ -805,9 +808,6 @@ export default function RollCallWorkspace({
                     </ul>
                   ) : (
                     <p>No {tab === "history" ? "past" : tab} rosters yet.</p>
-                  )}
-                  {canEdit && !active && (
-                    <Directory data={data} apply={apply} />
                   )}
                 </>
               )}
