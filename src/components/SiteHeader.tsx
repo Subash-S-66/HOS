@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeButton } from "./SiteTheme";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -97,6 +98,7 @@ export default function SiteHeader() {
             </>
           )}
         </button>
+        <ThemeButton />
         <Link href="/admin/login" className="hq-admin">
           <Shield size={14} /> Admin
         </Link>

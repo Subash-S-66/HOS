@@ -17,6 +17,8 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
+import FoundationHome from "./FoundationHome";
+import { useFoundationTheme } from "./SiteTheme";
 import CommandWheel from "@/components/CommandWheel";
 import AllianceStandard from "@/components/AllianceStandard";
 import CitadelCamera from "@/components/CitadelCamera";
@@ -62,6 +64,11 @@ function socialUrl(value: string) {
 }
 
 export default function Home() {
+  const foundation = useFoundationTheme();
+  return foundation ? <FoundationHome /> : <Headquarters />;
+}
+
+function Headquarters() {
   const { config } = useSiteConfig();
   const youtube = socialUrl(config.youtubeUrl);
   const socials = [

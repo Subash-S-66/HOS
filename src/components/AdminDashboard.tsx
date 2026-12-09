@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeButton } from "./SiteTheme";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Icon as LucideIcon } from "lucide-react";
@@ -1278,6 +1279,10 @@ export default function AdminDashboard({ username }: { username: string }) {
           {active === "Website Settings" && (
             <div className="glass-panel max-w-2xl rounded-2xl p-5">
               <div className="grid gap-4">
+                <div className="flex flex-wrap items-center gap-4">
+                  <ThemeButton />
+                  <Link href="/roll-call">Edit Roll Call</Link>
+                </div>
                 <Field label="Website title" value={draft.title} onChange={(title) => setDraft((current) => ({ ...current, title }))} />
                 <Field
                   label="Homepage banner (comma-separated)"
