@@ -1,18 +1,30 @@
 "use client";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useFoundationTheme } from "@/components/SiteTheme";
-import { LockKeyhole } from "lucide-react";
+import { ArrowLeft, LockKeyhole } from "lucide-react";
 
 export default function AdminLoginForm({
   destination,
+  backHref,
 }: {
   destination: string;
+  backHref: string;
 }) {
   const foundation = useFoundationTheme();
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const backLink = (
+    <Link
+      href={backHref}
+      className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      <ArrowLeft size={18} aria-hidden="true" />
+      Back
+    </Link>
+  );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -47,6 +59,7 @@ export default function AdminLoginForm({
           onSubmit={submit}
           className="glass-panel w-full max-w-sm rounded-2xl p-7 shadow-[0_0_35px_rgba(139,0,0,.2)]"
         >
+          {backLink}
           <LockKeyhole className="mb-5 text-hos-red" />
           <p className="text-xs font-semibold tracking-[.25em] text-hos-red">
             HOS CONTROL
@@ -89,6 +102,7 @@ export default function AdminLoginForm({
   return (
     <section className="grid min-h-screen place-items-center p-5">
       <form onSubmit={submit} className="glass-panel w-full max-w-sm p-7">
+        {backLink}
         <LockKeyhole className="mb-5 text-hos-red" />
         <p className="eyeline">HOS leadership</p>
         <h1 className="mt-2 text-4xl">Officer sign in</h1>

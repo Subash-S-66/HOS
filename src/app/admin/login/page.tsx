@@ -17,7 +17,11 @@ export default async function AdminLoginPage({
     getAdminSession(),
   ]);
   let destination = "/admin";
-  if (params.returnTo === "hive-map") destination = "/hive-map";
+  let backHref = "/";
+  if (params.returnTo === "hive-map") {
+    destination = "/hive-map";
+    backHref = destination;
+  }
   if (params.returnTo === "roll-call") {
     const query = new URLSearchParams();
     if (
@@ -27,9 +31,10 @@ export default async function AdminLoginPage({
       query.set("event", params.event);
     }
     if (params.tab === "members") query.set("tab", "members");
+    backHref = "/roll-call" + (query.size ? "?" + query : "");
     if (params.edit === "1") query.set("edit", "1");
     destination = "/roll-call" + (query.size ? "?" + query : "");
   }
   if (session) redirect(destination);
-  return <AdminLoginForm destination={destination} />;
+  return <AdminLoginForm destination={destination} backHref={backHref} />;
 }
