@@ -605,7 +605,16 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
               saveMember({ ...member, name: member.name.trim() });
           }}
         >
-          <h2 id="hive-spot-title">Spot {slot + 1}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="hive-spot-title">Spot {slot + 1}</h2>
+            <button
+              type="button"
+              className="ghost-button min-h-11"
+              onClick={() => dialog.current?.close()}
+            >
+              Cancel
+            </button>
+          </div>
           <label>
             Member name
             <input
@@ -675,13 +684,6 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
                 Remove member
               </button>
             )}
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => dialog.current?.close()}
-            >
-              Cancel
-            </button>
           </div>
         </form>
       </dialog>
