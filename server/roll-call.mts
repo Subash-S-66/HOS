@@ -116,7 +116,7 @@ async function readRegister(
           : now < end
             ? "In progress"
             : "Ended",
-      section: now >= end + 3 * 24 * 60 * 60_000 ? "history" : "upcoming",
+      section: now >= end ? "history" : "upcoming",
       linked: !!event,
       archived: !!event?.archived,
       title: sheet?.title ?? event!.title,
@@ -125,9 +125,13 @@ async function readRegister(
     };
   }
   const sessions = [
-    ...sources.map((e) =>
-      assemble(String(e._id), settings.get(String(e._id)), e),
-    ),
+    ...sources.flatMap((event) => {
+      const id = String(event._id);
+      const session = assemble(id, settings.get(id), event);
+      // A withdrawn occurrence must never appear as a live signup.
+      if (event.archived && session.section === "upcoming") return [];
+      return [session];
+    }),
     ...records
       .filter((r) => r.standalone)
       .map((r) => assemble(String(r._id), r)),

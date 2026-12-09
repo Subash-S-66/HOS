@@ -51,6 +51,7 @@ const publicEvent = (event) => {
   return {
     ...doc,
     date: doc.startsAt,
+    votingEnabled: doc.votingEnabled === true,
     participationOpensAt: participationOpensAt(doc),
     participationClosesAt: participationClosesAt(doc),
     participants: (doc.participants || []).map(({ gameName }) => ({ gameName })),
@@ -251,6 +252,7 @@ router.post('/auth/logout', (_req, res) => {
 });
 
 router.get('/roll-call', asyncRoute(async (req, res) => {
+  await createDueRecurringEvents();
   const { loadRegister } = await import('./roll-call.mts');
   res.json(await loadRegister(Boolean(readAdmin(req))));
 }));
