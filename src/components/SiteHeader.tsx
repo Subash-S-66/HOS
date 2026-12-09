@@ -11,6 +11,7 @@ const primary = [
   ["Headquarters", "/"],
   ["Events", "/events"],
   ["Roll Call", "/roll-call"],
+    ["Hive Map", "/hive-map"],
   ["Gallery", "/gallery"],
 ];
 

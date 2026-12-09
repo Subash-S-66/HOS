@@ -1,0 +1,462 @@
+"use client";
+
+import Link from "next/link";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
+import { api } from "@/lib/api";
+import {
+  activeLegend,
+  downloadMap,
+  ink,
+  type HiveMap,
+  type Member,
+  type PublishedMap,
+} from "./map";
+
+type Draft = HiveMap & { id: string };
+type Listing = { _id: string; title: string };
+const storageKey = "hos-hive-maps";
+const blankMap = (): HiveMap => ({
+  title: "",
+  slots: Array(25).fill(null),
+  legend: [],
+});
+
+export default function HiveWorkspace({ admin }: { admin: boolean }) {
+  const [map, setMap] = useState<HiveMap>(blankMap);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [draftId, setDraftId] = useState("");
+  const [published, setPublished] = useState<Listing[]>([]);
+  const [publicId, setPublicId] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [slot, setSlot] = useState(0);
+  const [member, setMember] = useState<Member>({ name: "", color: "#ffffff" });
+  const dialog = useRef<HTMLDialogElement>(null);
+  const readOnly = Boolean(publicId) && !admin;
+  const legend = activeLegend(map);
+
+  useEffect(() => {
+    let mounted = true;
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+        if (Array.isArray(saved)) setDrafts(saved);
+      } catch {
+        // The editor remains usable when browser storage is unavailable.
+      }
+    }, 0);
+    api<Listing[]>("/hive-maps")
+      .then((list) => {
+        if (mounted) setPublished(list);
+      })
+      .catch(() => {
+        if (mounted) setError("Could not load published maps.");
+      });
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  function openMap(next: HiveMap, local = "", shared = "") {
+    setMap({ title: next.title, slots: next.slots, legend: next.legend });
+    setDraftId(local);
+    setPublicId(shared);
+    setError("");
+    setNotice("");
+  }
+
+  async function openPublished(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      openMap(await api<PublishedMap>("/hive-maps/" + id), "", id);
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : "Could not open map.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function namedMap() {
+    if (!map.title.trim()) {
+      setError("Enter a name for this hive map.");
+      document.getElementById("hive-title")?.focus();
+      return;
+    }
+    setError("");
+    setNotice("");
+    return { ...map, title: map.title.trim(), legend: activeLegend(map) };
+  }
+
+  function saveDraft() {
+    const named = namedMap();
+    if (!named) return;
+    const id = draftId || crypto.randomUUID();
+    const next = [
+      { ...named, id },
+      ...drafts.filter((draft) => draft.id !== id),
+    ];
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setDrafts(next);
+      setDraftId(id);
+      setNotice("Saved on this device.");
+    } catch {
+      setError(
+        "This browser could not save the map. You can still download it.",
+      );
+    }
+  }
+
+  async function publish() {
+    const named = namedMap();
+    if (!named) return;
+    setBusy(true);
+    try {
+      const saved = await api<PublishedMap>(
+        publicId ? "/hive-maps/" + publicId : "/hive-maps",
+        {
+          method: publicId ? "PUT" : "POST",
+          body: JSON.stringify(named),
+        },
+      );
+      setPublished((current) => [
+        { _id: saved._id, title: saved.title },
+        ...current.filter((entry) => entry._id !== saved._id),
+      ]);
+      setPublicId(saved._id);
+      setNotice("Published for everyone.");
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : "Could not publish map.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resize(count: number) {
+    if (!Number.isInteger(count) || count < 1 || count > 100) return;
+    if (map.slots.slice(count).some(Boolean)) {
+      setError(
+        "Remove members from the last spots before making the grid smaller.",
+      );
+      return;
+    }
+    setError("");
+    setMap((current) => ({
+      ...current,
+      slots: Array.from(
+        { length: count },
+        (_, index) => current.slots[index] ?? null,
+      ),
+    }));
+  }
+
+  function editSlot(index: number) {
+    setSlot(index);
+    setMember(map.slots[index] ?? { name: "", color: "#ffffff" });
+    dialog.current?.showModal();
+  }
+
+  function saveMember(value: Member | null) {
+    setMap((current) => ({
+      ...current,
+      slots: current.slots.map((entry, index) =>
+        index === slot ? value : entry,
+      ),
+    }));
+    dialog.current?.close();
+  }
+
+  return (
+    <>
+      <p>
+        Assign members to spots, color-code their roles, and download the
+        finished map.
+      </p>
+      <fieldset disabled={busy} className="hive-workspace">
+        <nav className="hive-controls" aria-label="Hive maps">
+          <button className="ghost-button" onClick={() => openMap(blankMap())}>
+            New map
+          </button>
+          {published.length > 0 && (
+            <label>
+              Published maps
+              <select
+                value={publicId}
+                onChange={(event) =>
+                  event.target.value && void openPublished(event.target.value)
+                }
+              >
+                <option value="">Choose a published map</option>
+                {published.map((entry) => (
+                  <option value={entry._id} key={entry._id}>
+                    {entry.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {drafts.length > 0 && (
+            <label>
+              Saved on this device
+              <select
+                value={draftId}
+                onChange={(event) => {
+                  const draft = drafts.find(
+                    (entry) => entry.id === event.target.value,
+                  );
+                  if (draft) openMap(draft, draft.id);
+                }}
+              >
+                <option value="">Choose a saved map</option>
+                {drafts.map((entry) => (
+                  <option value={entry.id} key={entry.id}>
+                    {entry.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!admin && (
+            <Link
+              href="/admin/login?returnTo=hive-map"
+              className="ghost-button"
+            >
+              Admin sign in
+            </Link>
+          )}
+        </nav>
+        <div className="hive-controls">
+          {readOnly ? (
+            <h2>{map.title}</h2>
+          ) : (
+            <>
+              <label>
+                Map name
+                <input
+                  id="hive-title"
+                  value={map.title}
+                  maxLength={80}
+                  placeholder="e.g. Alliance Hive"
+                  onChange={(event) =>
+                    setMap({ ...map, title: event.target.value })
+                  }
+                />
+              </label>
+              <form
+                className="hive-controls"
+                key={map.slots.length}
+                onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                  event.preventDefault();
+                  resize(
+                    Number(new FormData(event.currentTarget).get("spots")),
+                  );
+                }}
+              >
+                <label>
+                  Number of spots
+                  <input
+                    type="number"
+                    name="spots"
+                    min={1}
+                    max={100}
+                    required
+                    defaultValue={map.slots.length}
+                  />
+                </label>
+                <button className="ghost-button">Resize grid</button>
+              </form>
+            </>
+          )}
+        </div>
+        {error && (
+          <p role="alert" className="hive-error">
+            {error}
+          </p>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        <ul
+          className="hive-grid"
+          aria-label="Hive spots"
+          style={
+            { "--hive-columns": Math.min(map.slots.length, 5) } as CSSProperties
+          }
+        >
+          {map.slots.map((entry, index) => {
+            const color = entry?.color ?? "#ffffff";
+            const text = entry?.name ?? (readOnly ? "—" : "+");
+            return (
+              <li
+                key={index}
+                style={{ backgroundColor: color, color: ink(color) }}
+              >
+                {readOnly ? (
+                  <span>{text}</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => editSlot(index)}
+                    aria-label={
+                      entry
+                        ? `Edit ${entry.name}, spot ${index + 1}`
+                        : `Add member to spot ${index + 1}`
+                    }
+                  >
+                    {text}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {legend.length > 0 && (
+          <section className="hive-legend" aria-label="Color legend">
+            <h2>Color legend</h2>
+            {legend.map((role) => (
+              <div key={role.color} className="hive-role">
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: role.color }}
+                />
+                {readOnly ? (
+                  <p>{role.description || role.color}</p>
+                ) : (
+                  <label>
+                    Role or strategy for {role.color}
+                    <textarea
+                      rows={2}
+                      maxLength={160}
+                      value={role.description}
+                      placeholder="e.g. Reinforce the north side"
+                      onChange={(event) =>
+                        setMap({
+                          ...map,
+                          legend: [
+                            ...map.legend.filter(
+                              (item) => item.color !== role.color,
+                            ),
+                            {
+                              color: role.color,
+                              description: event.target.value,
+                            },
+                          ],
+                        })
+                      }
+                    />
+                  </label>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+        <div className="hive-controls">
+          {readOnly ? (
+            <button className="ghost-button" onClick={() => openMap(map)}>
+              Make an editable copy
+            </button>
+          ) : (
+            <button className="ghost-button" onClick={saveDraft}>
+              Save on this device
+            </button>
+          )}
+          {admin && (
+            <button className="ghost-button" onClick={publish}>
+              {publicId ? "Update published map" : "Publish map"}
+            </button>
+          )}
+          <button
+            className="gold-button"
+            onClick={() => {
+              const named = namedMap();
+              if (named) downloadMap(named);
+            }}
+          >
+            Download PNG
+          </button>
+        </div>
+      </fieldset>
+      <dialog
+        ref={dialog}
+        className="hive-dialog glass-panel"
+        aria-labelledby="hive-spot-title"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (member.name.trim())
+              saveMember({ ...member, name: member.name.trim() });
+          }}
+        >
+          <h2 id="hive-spot-title">Spot {slot + 1}</h2>
+          <label>
+            Member name
+            <input
+              value={member.name}
+              maxLength={40}
+              required
+              onChange={(event) =>
+                setMember({ ...member, name: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            Member color
+            <input
+              type="color"
+              value={member.color}
+              onChange={(event) =>
+                setMember({ ...member, color: event.target.value })
+              }
+            />
+          </label>
+          {legend.length > 0 && (
+            <div className="hive-palette" aria-label="Reuse an existing color">
+              {legend.map((role) => (
+                <button
+                  type="button"
+                  key={role.color}
+                  style={{ backgroundColor: role.color }}
+                  aria-label={role.description || role.color}
+                  title={role.description || role.color}
+                  aria-pressed={member.color === role.color}
+                  onClick={() => setMember({ ...member, color: role.color })}
+                />
+              ))}
+            </div>
+          )}
+          <div className="hive-controls">
+            <button className="gold-button">Save member</button>
+            {map.slots[slot] && (
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => saveMember(null)}
+              >
+                Remove member
+              </button>
+            )}
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => dialog.current?.close()}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}

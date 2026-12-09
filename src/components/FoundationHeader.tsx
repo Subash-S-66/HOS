@@ -22,6 +22,7 @@ export default function FoundationHeader() {
     { title: "Tools", href: "/tools" },
     { title: "Events", href: "/events" },
     { title: "Roll Call", href: "/roll-call" },
+    { title: "Hive Map", href: "/hive-map" },
     { title: "Chat", href: "/chat" },
     { title: "Gallery", href: "/gallery" },
     ...(/^https:\/\//i.test(youtube)

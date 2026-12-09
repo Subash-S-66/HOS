@@ -1,0 +1,133 @@
+.hive-page {
+  padding-block: 110px 56px;
+}
+.hive-page h1 {
+  font: 700 clamp(3rem, 7vw, 5rem)/1 var(--display);
+  margin-bottom: 12px;
+}
+.hive-page h2 {
+  font: 700 1.55rem/1.15 var(--display);
+}
+.hive-workspace {
+  min-width: 0;
+}
+.hive-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 14px;
+}
+.hive-controls form {
+  margin: 0;
+}
+.hive-controls label {
+  min-width: 0;
+}
+.hive-controls :is(button, a) {
+  min-height: 44px;
+}
+.hive-page label {
+  display: block;
+  font-weight: 600;
+}
+.hive-page :is(input, select, textarea) {
+  display: block;
+  max-width: 100%;
+  padding: 8px 10px;
+  margin-top: 4px;
+  min-height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #111411;
+  color: #f4eee3;
+}
+.hive-page input[type="number"] {
+  width: 115px;
+}
+.hive-page input[type="color"] {
+  width: 50px;
+  padding: 4px;
+}
+.hive-grid {
+  max-width: 740px;
+  display: grid;
+  grid-template-columns: repeat(var(--hive-columns), minmax(0, 1fr));
+  gap: clamp(3px, 1vw, 8px);
+}
+.hive-grid li {
+  min-width: 0;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: stretch;
+  border: 1px solid #9e9b95;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.hive-grid :is(button, span) {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 3px;
+  text-align: center;
+  font-size: clamp(11px, 2.6vw, 17px);
+  font-weight: 700;
+}
+.hive-grid button:focus-visible {
+  outline-offset: -4px;
+}
+.hive-legend {
+  max-width: 740px;
+  margin-block: 22px;
+}
+.hive-role {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.hive-role span,
+.hive-palette button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #9e9b95;
+  border-radius: 4px;
+  flex: none;
+}
+.hive-role label {
+  flex: 1;
+}
+.hive-role textarea {
+  width: 100%;
+}
+.hive-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.hive-palette [aria-pressed="true"] {
+  outline: 2px solid var(--gold);
+}
+.hive-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(420px, 92vw);
+  max-height: 90dvh;
+  padding: 20px;
+  color: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.hive-dialog label {
+  margin-top: 12px;
+}
+.hive-dialog::backdrop {
+  background: #000a;
+}
+.hive-error {
+  color: #ffb4a5;
+}

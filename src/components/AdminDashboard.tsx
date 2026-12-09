@@ -1139,6 +1139,7 @@ export default function AdminDashboard({ username }: { username: string }) {
           </div>
           <nav className="mt-3 space-y-1">
             <Link href="/roll-call" className="block px-3 py-2 text-sm text-hos-red">Open Roll Call ↗</Link>
+            <Link href="/hive-map" className="block px-3 py-2 text-sm text-hos-red">Manage Hive Maps ↗</Link>
             {sections.map(({ name, icon: Icon }) => (
               <button
                 onClick={() => setActive(name)}
@@ -1191,6 +1192,7 @@ export default function AdminDashboard({ username }: { username: string }) {
           <p className="mb-3 px-2 text-xs text-zinc-500">Signed in as {username}</p>
           <nav className="space-y-1">
             <Link href="/roll-call" className="block px-3 py-2 text-sm text-hos-red">Open Roll Call ↗</Link>
+            <Link href="/hive-map" className="block px-3 py-2 text-sm text-hos-red">Manage Hive Maps ↗</Link>
             {sections.map(({ name, icon: Icon }) => (
               <button
                 onClick={() => {

@@ -15,7 +15,7 @@ import {
   Video,
   Gamepad2,
 } from "lucide-react";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, Grid3X3 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useSiteConfig } from "@/components/SiteProvider";
 
@@ -55,6 +55,7 @@ export default function FoundationHome() {
   }[] = [
     { title: "Tools", icon: Wrench, href: "/tools" },
     { title: "Roll Call", icon: ClipboardList, href: "/roll-call" },
+    { title: "Hive Map", icon: Grid3X3, href: "/hive-map" },
     { title: "Events", icon: Calendar, href: "/events" },
     { title: "Chat", icon: MessageSquare, href: "/chat" },
     { title: "Gallery", icon: ImageIcon, href: "/gallery" },

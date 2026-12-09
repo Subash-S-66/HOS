@@ -36,7 +36,8 @@ export default function AdminLoginPage() {
       const rollCall =
         "/roll-call" + (rollCallParams.size ? "?" + rollCallParams : "");
       router.replace(
-        params.get("returnTo") === "roll-call" ? rollCall : "/admin",
+        params.get("returnTo") === "roll-call" ? rollCall
+          : params.get("returnTo") === "hive-map" ? "/hive-map" : "/admin",
       );
       router.refresh();
     } catch {

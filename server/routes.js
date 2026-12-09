@@ -24,6 +24,7 @@ const { jwtSecret, cloudinary: cloudinaryConfig, mail, clientOrigin } = require(
 const { validate, adminOnly, readAdmin } = require('./middleware');
 
 const router = express.Router();
+require("./hive-maps").mountHiveMaps(router);
 const MAX_GALLERY_IMAGE_BYTES = 15 * 1024 * 1024;
 
 const upload = multer({
