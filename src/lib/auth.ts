@@ -1,13 +1,14 @@
-import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
+import { apiUrl } from "./api";
 
-const cookieName = "hos_admin_session";
-const secret = () => {
-  const value = process.env.JWT_SECRET;
-  if (!value && process.env.NODE_ENV === "production") throw new Error("JWT_SECRET must be configured in production");
-  return value || "development-only-change-this-secret";
-};
-export const createAdminToken = (id: string, username: string) => jwt.sign({ sub: id, username, role: "admin" }, secret(), { expiresIn: "8h" });
-export const verifyAdminToken = (token?: string) => { try { const payload = token && jwt.verify(token, secret()); return payload && typeof payload === "object" && payload.role === "admin" ? payload : null; } catch { return null; } };
-export async function getAdminSession() { return verifyAdminToken((await cookies()).get(cookieName)?.value); }
-export { cookieName };
+export async function getAdminSession(): Promise<{ username: string } | null> {
+  const session = (await cookies()).get("hos_admin_session");
+  if (!session) return null;
+  const response = await fetch(`${apiUrl}/auth/session`, {
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${session.value}` },
+  });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error("Admin session service unavailable.");
+  return response.json();
+}

@@ -34,7 +34,7 @@ function validate(req, res, next) {
  * Always returns the same generic 401 to avoid leaking whether the token
  * is missing, expired, or just invalid (prevents enumeration).
  */
-function adminOnly(req, res, next) {
+function readAdmin(req) {
   try {
     let token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
     if (token === 'undefined' || token === 'null') {
@@ -49,12 +49,16 @@ function adminOnly(req, res, next) {
       algorithms: ['HS256'], // be explicit — reject HS384/RS256 etc.
     });
     if (payload.role !== 'admin') throw new Error('Forbidden');
-    req.admin = payload;
-    next();
+    return payload;
   } catch {
-    // Never reveal why auth failed
-    res.status(401).json({ error: 'Administrator authentication required' });
+    return null;
   }
+}
+
+function adminOnly(req, res, next) {
+  req.admin = readAdmin(req);
+  if (!req.admin) return res.status(401).json({ error: 'Administrator authentication required' });
+  next();
 }
 
 /**
@@ -118,4 +122,4 @@ function errorHandler(error, _req, res, _next) {
   res.status(500).json({ error: 'An unexpected error occurred' });
 }
 
-module.exports = { validate, adminOnly, requireJson, noCache, errorHandler };
+module.exports = { validate, adminOnly, readAdmin, requireJson, noCache, errorHandler };

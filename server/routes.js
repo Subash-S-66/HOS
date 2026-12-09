@@ -21,7 +21,7 @@ const {
   SVSHistory,
 } = require('./models');
 const { jwtSecret, cloudinary: cloudinaryConfig, mail, clientOrigin } = require('./config');
-const { validate, adminOnly } = require('./middleware');
+const { validate, adminOnly, readAdmin } = require('./middleware');
 
 const router = express.Router();
 const MAX_GALLERY_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -227,16 +227,38 @@ router.post(
     }
 
     const admin = { id: 'env-admin', username: adminUsername, role: 'admin' };
-    res.json({
-      token: jwt.sign(
-        { sub: admin.id, role: 'admin', username: admin.username },
-        jwtSecret,
-        { algorithm: 'HS256', expiresIn: '8h' },
-      ),
-      admin,
+    const token = jwt.sign(
+      { sub: admin.id, role: 'admin', username: admin.username },
+      jwtSecret,
+      { algorithm: 'HS256', expiresIn: '8h' },
+    );
+    res.cookie('hos_admin_session', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 8 * 60 * 60 * 1000,
+      path: '/',
     });
+    res.json({ token, admin });
   }),
 );
+
+router.get('/auth/session', adminOnly, (req, res) => res.json({ username: req.admin.username }));
+router.post('/auth/logout', (_req, res) => {
+  res.clearCookie('hos_admin_session', { path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
+  res.json({ ok: true });
+});
+
+router.get('/roll-call', asyncRoute(async (req, res) => {
+  const { loadRegister } = await import('./roll-call.mts');
+  res.json(await loadRegister(Boolean(readAdmin(req))));
+}));
+
+router.post('/roll-call', adminOnly, asyncRoute(async (req, res) => {
+  const { changeRegister } = await import('./roll-call.mts');
+  const result = await changeRegister(req.body);
+  res.status(result.error ? 422 : 200).json(result);
+}));
 
 router.put(
   '/admin/config',

@@ -1123,7 +1123,7 @@ export default function AdminDashboard({ username }: { username: string }) {
   };
 
   const logout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     location.assign("/");
   };
 

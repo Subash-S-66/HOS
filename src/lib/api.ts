@@ -9,7 +9,7 @@ export const apiUrl = trimTrailingSlash(
 export const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:4000";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiUrl}${path}`, {
+  const response = await fetch(`/api${path}`, {
     ...init,
     credentials: "include",
     headers: { "Content-Type": "application/json", ...init?.headers },
