@@ -30,11 +30,30 @@ export function ink(color: string) {
     : "#fff";
 }
 
+export function hiveLayout(count: number) {
+  const columns = Math.min(5, count);
+  const rows = count === 20 ? 5 : Math.ceil(count / columns);
+  const cells = Array.from(
+    { length: count === 20 ? 25 : count },
+    (_, index) => ({
+      column: index % columns,
+      row: Math.floor(index / columns),
+    }),
+  );
+  if (count === 20) {
+    const radiusSquared = ({ column, row }: (typeof cells)[number]) =>
+      (column - 2) ** 2 + (row - 2) ** 2;
+    // Stable ties leave the bottom-center edge spot open.
+    cells.sort((a, b) => radiusSquared(a) - radiusSquared(b));
+  }
+  return { columns, rows, cells: cells.slice(0, count) };
+}
+
 export function downloadMap(map: HiveMap) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const columns = Math.min(5, map.slots.length);
+  const { columns, rows, cells } = hiveLayout(map.slots.length);
   const tile = 180;
   const gap = 8;
   const inset = 24;
@@ -56,8 +75,7 @@ export function downloadMap(map: HiveMap) {
   ctx.font = "bold 40px sans-serif";
   const title = wrap(map.title, width - inset * 2);
   const gridTop = inset + title.length * 49 + 12;
-  const gridBottom =
-    gridTop + Math.ceil(map.slots.length / columns) * (tile + gap);
+  const gridBottom = gridTop + rows * (tile + gap);
   ctx.font = "22px sans-serif";
   const legend = activeLegend(map).map((role) => ({
     ...role,
@@ -78,8 +96,9 @@ export function downloadMap(map: HiveMap) {
   ctx.fillStyle = "#161616";
   title.forEach((line, index) => ctx.fillText(line, inset, inset + index * 49));
   map.slots.forEach((member, index) => {
-    const x = inset + (index % columns) * (tile + gap);
-    const y = gridTop + Math.floor(index / columns) * (tile + gap);
+    const { column, row } = cells[index];
+    const x = inset + column * (tile + gap);
+    const y = gridTop + row * (tile + gap);
     const color = member?.color ?? "#ffffff";
     ctx.fillStyle = color;
     ctx.fillRect(x, y, tile, tile);

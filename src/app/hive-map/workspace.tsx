@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import {
   activeLegend,
   downloadMap,
+  hiveLayout,
   ink,
   type HiveMap,
   type Member,
@@ -42,6 +43,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const readOnly = Boolean(publicId) && !admin;
   const legend = activeLegend(map);
+  const { columns, cells } = hiveLayout(map.slots.length);
 
   useEffect(() => {
     let mounted = true;
@@ -307,7 +309,7 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
               aria-label="Hive spots"
               style={
                 {
-                  "--hive-columns": Math.min(map.slots.length, 5),
+                  "--hive-columns": columns,
                 } as CSSProperties
               }
             >
@@ -317,7 +319,12 @@ export default function HiveWorkspace({ admin }: { admin: boolean }) {
                 return (
                   <li
                     key={index}
-                    style={{ backgroundColor: color, color: ink(color) }}
+                    style={{
+                      backgroundColor: color,
+                      color: ink(color),
+                      gridColumn: cells[index].column + 1,
+                      gridRow: cells[index].row + 1,
+                    }}
                   >
                     {readOnly ? (
                       <span>{text}</span>
