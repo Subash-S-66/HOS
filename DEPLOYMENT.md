@@ -28,3 +28,11 @@ requires neither database credentials nor admin credentials.
 Confirm the Render `/health` endpoint and test public events, Roll Call, admin
 sign-in and edits, uploads, and chat on the Vercel deployment. A free Render
 service can take time to wake up after inactivity.
+
+## Roll Call
+
+Roll Call reads participation-enabled Events and its own standalone events from
+the same database. Linked rosters follow the Events signups, and Roll Call
+removals are recorded only on the attendance sheet. Linked events use their
+scheduled duration. Standalone events run for two hours, and both kinds move to
+History three days after their scheduled end.

@@ -4,7 +4,7 @@ export const statuses = {
     meaning: "On the roster, awaiting attendance.",
   },
   played: {
-    label: "Playing / played",
+    label: "Played",
     meaning: "Took the field for this event.",
   },
   absent: { label: "No-show", meaning: "Signed up and did not play." },
@@ -12,12 +12,12 @@ export const statuses = {
 } as const;
 export type Status = keyof typeof statuses;
 export type Member = { key: string; name: string };
-export type Section = "current" | "upcoming" | "history" | "officer";
+export type Section = "upcoming" | "history";
 export type Session = {
   section: Section;
   capacity: 20 | 25;
-  opensAt: number;
-  phase: "Yet to start" | "In progress" | "Started" | "Ended";
+  end: string;
+  phase: "Yet to start" | "In progress" | "Ended";
   id: string;
   title: string;
   start: string;
@@ -36,5 +36,10 @@ export type Change =
     }
   | { kind: "members"; names: string[] }
   | { kind: "enroll"; id: string; keys: string[] }
+  | {
+      kind: "bulk-status";
+      id: string;
+      updates: { key: string; status: Status }[];
+    }
   | { kind: "status"; id: string; key: string; status: Status }
   | { kind: "remove"; id: string; key: string };

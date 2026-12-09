@@ -30,8 +30,11 @@ export default function AdminLoginPage() {
       window.dispatchEvent(new Event("hos:login"));
       const params = new URLSearchParams(window.location.search);
       const event = params.get("event") || "";
+      const rollCallParams = new URLSearchParams();
+      if (/^[a-f0-9]{24}$/.test(event)) rollCallParams.set("event", event);
+      if (params.get("edit") === "1") rollCallParams.set("edit", "1");
       const rollCall =
-        "/roll-call" + (/^[a-f0-9]{24}$/.test(event) ? "?event=" + event : "");
+        "/roll-call" + (rollCallParams.size ? "?" + rollCallParams : "");
       router.replace(
         params.get("returnTo") === "roll-call" ? rollCall : "/admin",
       );

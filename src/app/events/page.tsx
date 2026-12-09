@@ -245,7 +245,7 @@ export default function Page() {
                      )}
                   </>
                 )}
-                <Link href={'/roll-call?event='+event._id} onClick={e=>e.stopPropagation()} className="mt-4 inline-flex text-sm text-hos-red underline underline-offset-4">Open Roll Call ↗</Link>
+                {event.votingEnabled && <Link href={'/roll-call?event='+event._id} onClick={e=>e.stopPropagation()} className="mt-4 inline-flex text-sm text-hos-red underline underline-offset-4">Open Roll Call ↗</Link>}
               </article>
             );
           })}

@@ -1,7 +1,12 @@
 import { memberKey as identify } from "./roll-call-members.mjs";
-import { participationOpensAt } from "./event-signup-window.cjs";
 import mongoose from "mongoose";
-import type { Change, Member, Register, Session, Status } from "../src/app/roll-call/types";
+import type {
+  Change,
+  Member,
+  Register,
+  Session,
+  Status,
+} from "../src/app/roll-call/types";
 
 const statuses = new Set(["signed", "played", "absent", "afk"]);
 
@@ -20,7 +25,7 @@ type Source = {
   participants?: { gameName: string }[];
 };
 type Sheet = {
-  historySince?: Date;
+  excluded?: Record<string, true>;
   title?: string;
   start?: Date;
   capacity?: 20 | 25;
@@ -40,28 +45,41 @@ function collections() {
 }
 type Collections = Awaited<ReturnType<typeof collections>>;
 
+function schedule(sheet?: Sheet, event?: Source) {
+  const eventStart = event?.startsAt ?? event?.date;
+  const start = sheet?.start ?? eventStart!;
+  const duration =
+    event?.endsAt && eventStart
+      ? event.endsAt.getTime() - eventStart.getTime()
+      : (event?.durationMinutes ?? 0) * 60_000;
+  return {
+    start,
+    end: start.getTime() + (duration > 0 ? duration : 2 * 60 * 60_000),
+  };
+}
+
 async function readRegister(
   { events, sheets, members }: Collections,
   admin: boolean,
 ): Promise<Register> {
   const [sources, records, directory] = await Promise.all([
     events
-      .find(admin ? {} : { hidden: false }, {
-        projection: {
-          title: 1,
-          startsAt: 1,
-          endsAt: 1,
-          durationMinutes: 1,
-          date: 1,
-          archived: 1,
-          hidden: 1,
-          createdAt: 1,
-          votingEnabled: 1,
-          votingStartsBeforeDays: 1,
-          "participants.gameName": 1,
-          maxParticipants: 1,
+      .find(
+        { votingEnabled: true, ...(admin ? {} : { hidden: false }) },
+        {
+          projection: {
+            title: 1,
+            startsAt: 1,
+            endsAt: 1,
+            durationMinutes: 1,
+            date: 1,
+            archived: 1,
+            hidden: 1,
+            "participants.gameName": 1,
+            maxParticipants: 1,
+          },
         },
-      })
+      )
       .toArray(),
     sheets.find().toArray(),
     admin ? members.find().toArray() : [],
@@ -84,32 +102,21 @@ async function readRegister(
         source: signup.has(key),
         status: sheet?.outcomes?.[key] || ("signed" as Status),
       };
-    }).sort((a, b) => a.name.localeCompare(b.name));
-    const start = sheet?.start ?? event?.startsAt ?? event!.date;
-    const duration = event?.endsAt
-      ? event.endsAt.getTime() - (event.startsAt ?? event.date).getTime()
-      : (event?.durationMinutes ?? 0) * 60_000;
-    const opensAt = event
-      ? participationOpensAt({
-          ...event,
-          createdAt:
-            event.createdAt ?? new mongoose.Types.ObjectId(id).getTimestamp(),
-        }).getTime()
-      : start.getTime();
+    })
+      .filter((row) => !sheet?.excluded?.[row.key])
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const { start, end } = schedule(sheet, event);
     return {
       id,
       capacity: sheet?.capacity ?? (event?.maxParticipants === 20 ? 20 : 25),
-      opensAt,
-      phase: start.getTime() > now ? "Yet to start"
-        : event?.archived || (duration > 0 && now >= start.getTime() + duration) ? "Ended"
-        : duration > 0 ? "In progress" : "Started",
-      section: sheet?.historySince
-        ? "history"
-        : event?.hidden
-          ? event.archived
-            ? "history"
-            : "officer"
-          : "upcoming",
+      end: new Date(end).toISOString(),
+      phase:
+        now < start.getTime()
+          ? "Yet to start"
+          : now < end
+            ? "In progress"
+            : "Ended",
+      section: now >= end + 3 * 24 * 60 * 60_000 ? "history" : "upcoming",
       linked: !!event,
       archived: !!event?.archived,
       title: sheet?.title ?? event!.title,
@@ -125,35 +132,6 @@ async function readRegister(
       .filter((r) => r.standalone)
       .map((r) => assemble(String(r._id), r)),
   ].sort((a, b) => a.start.localeCompare(b.start));
-  // An ended occurrence stays on the board until a newer signup window opens.
-  const opened = sessions
-    .filter((s) => s.section === "upcoming" && s.opensAt <= now)
-    .sort(
-      (a, b) =>
-        b.opensAt - a.opensAt ||
-        b.start.localeCompare(a.start) ||
-        b.id.localeCompare(a.id),
-    );
-  const latest = opened[0]?.opensAt;
-  for (const s of opened)
-    s.section = s.opensAt === latest ? "current" : "history";
-  for (const session of sessions) {
-    if (session.phase === "Started" && session.section === "history") session.phase = "Ended";
-  }
-  const superseded = opened.filter((s) => s.section === "history");
-  if (superseded.length) {
-    // Keep History stable if the newer event is subsequently removed or rescheduled.
-    await sheets.bulkWrite(
-      superseded.map((s) => ({
-        updateOne: {
-          filter: { _id: new mongoose.Types.ObjectId(s.id) },
-          update: { $min: { historySince: new Date(latest) } },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-  }
   return {
     sessions,
     members: Array.from(names, ([key, name]) => ({ key, name })).sort((a, b) =>
@@ -216,6 +194,9 @@ export async function changeRegister(
         projection: {
           title: 1,
           startsAt: 1,
+          endsAt: 1,
+          durationMinutes: 1,
+          votingEnabled: 1,
           date: 1,
           "participants.gameName": 1,
           maxParticipants: 1,
@@ -224,18 +205,21 @@ export async function changeRegister(
     ),
     db.sheets.findOne({ _id }),
   ]);
-  if (change.kind !== "create" && !source && !sheet?.standalone)
+  if (change.kind !== "create" && !source?.votingEnabled && !sheet?.standalone)
     return { error: "This session could not be found." };
   const rosterKeys = new Set(Object.keys(sheet?.manual ?? {}));
   for (const participant of source?.participants ?? []) {
     if (participant.gameName?.trim())
       rosterKeys.add(identify(participant.gameName));
   }
+  for (const key of Object.keys(sheet?.excluded ?? {})) rosterKeys.delete(key);
   // A competing admin must refresh before applying a stale roster or capacity.
   const snapshot = {
     _id,
     manual: sheet?.manual ?? { $exists: false },
     capacity: sheet?.capacity ?? { $exists: false },
+    excluded: sheet?.excluded ?? { $exists: false },
+    outcomes: sheet?.outcomes ?? { $exists: false },
   };
   async function updateSheet(update: import("mongodb").UpdateFilter<Sheet>) {
     await db.sheets.updateOne(
@@ -323,40 +307,39 @@ export async function changeRegister(
     await saveMembers(db, picks);
     return updateSheet({
       $set: Object.fromEntries(picks.map((m) => ["manual." + m.key, m.name])),
+      $unset: Object.fromEntries(picks.map((m) => ["excluded." + m.key, ""])),
     });
   }
-  if (change.kind !== "status" && change.kind !== "remove")
-    return { error: "Unknown attendance change." };
-  if (!validKey(change.key)) return { error: "Choose a roster member." };
-  const signed = source?.participants?.some(
-    (p) => p.gameName && identify(p.gameName) === change.key,
-  );
-  if (!signed && !sheet?.manual?.[change.key])
-    return { error: "This member has left the roster." };
   if (change.kind === "remove") {
-    if (signed) return { error: "This signup is managed on the Events page." };
-    await db.sheets.updateOne(
-      { _id },
-      {
-        $unset: {
-          ["manual." + change.key]: "",
-          ["outcomes." + change.key]: "",
-        },
-      },
-    );
-  } else {
-    if (
-      typeof change.status !== "string" ||
-      !statuses.has(change.status)
-    )
-      return { error: "Choose a valid attendance status." };
-    const result = await db.sheets.updateOne(
-      signed ? { _id } : { _id, ["manual." + change.key]: { $exists: true } },
-      { $set: { ["outcomes." + change.key]: change.status } },
-      { upsert: Boolean(signed) },
-    );
-    if (!result.matchedCount && !result.upsertedCount)
+    if (!validKey(change.key) || !rosterKeys.has(change.key))
       return { error: "This member has left the roster." };
+    return updateSheet({
+      $set: { ["excluded." + change.key]: true },
+      $unset: { ["manual." + change.key]: "", ["outcomes." + change.key]: "" },
+    });
   }
-  return {};
+  if (change.kind !== "status" && change.kind !== "bulk-status")
+    return { error: "Unknown attendance change." };
+  if (Date.now() < schedule(sheet ?? undefined, source ?? undefined).end)
+    return { error: "Attendance can be marked after the event ends." };
+  const updates = change.kind === "status" ? [change] : change.updates;
+  if (
+    !Array.isArray(updates) ||
+    !updates.length ||
+    updates.length > 200 ||
+    !updates.every(
+      (row) =>
+        row &&
+        validKey(row.key) &&
+        rosterKeys.has(row.key) &&
+        statuses.has(row.status),
+    )
+  ) {
+    return { error: "Choose valid statuses for members still on the roster." };
+  }
+  return updateSheet({
+    $set: Object.fromEntries(
+      updates.map(({ key, status }) => ["outcomes." + key, status]),
+    ),
+  });
 }

@@ -95,12 +95,16 @@ async function seedSvs() {
     return { position: index + 1, date, week, url: `https://svs.info/server/1895/svs/${week}` };
   }));
 }
-let isConnected = false;
-async function connectDb() {
-  if (isConnected || mongoose.connection.readyState >= 1) {
-    isConnected = true;
-    return;
-  }
+let initialization;
+function connectDb() {
+  initialization ??= initializeDb().catch((error) => {
+    initialization = undefined;
+    throw error;
+  });
+  return initialization;
+}
+
+async function initializeDb() {
   assertConfig();
   await mongoose.connect(mongoUri, { autoIndex: true });
   await User.updateMany({ socketId: { $ne: null } }, { $set: { socketId: null } });
@@ -108,7 +112,6 @@ async function connectDb() {
   await ensureSvsDates();
   await advanceSvsIfDue();
   await createDueRecurringEvents();
-  isConnected = true;
 }
 
 const app = express();

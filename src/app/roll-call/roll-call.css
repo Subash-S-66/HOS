@@ -445,3 +445,30 @@
 .session-dialog .tile-status i {
   display: none;
 }
+
+.session-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+.session-card {
+  border-radius: 14px;
+  padding: clamp(12px, 3vw, 24px);
+}
+.session-card .session-head { flex-wrap: wrap; }
+.session-card .session-head strong { flex-basis: 100%; font-size: 1.2rem; }
+.session-card time { color: var(--muted); margin-inline-end: auto; }
+.session-card .session-stats { margin-top: 12px; }
+.session-dialog .roll-buttons { flex-wrap: wrap; }
+.bulk-attendance { margin-top: 16px; }
+.bulk-attendance summary { cursor: pointer; font-weight: 600; }
+.bulk-attendance .member-list label { justify-content: space-between; }
+.bulk-attendance .member-list select { width: min(50%, 175px); }
+.session-card { position: relative; }
+.session-card .session-head button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.session-card:focus-within { outline: 2px solid var(--gold); }

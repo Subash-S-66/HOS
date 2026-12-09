@@ -8,9 +8,11 @@ export function AttendanceGrid({
   session,
   canEdit,
   apply,
+  onEmpty,
 }: {
   session: Session;
   canEdit: boolean;
+  onEmpty: () => void;
   apply: (change: Change, message: string) => Promise<boolean>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -87,7 +89,21 @@ export function AttendanceGrid({
                         className="roster-tile empty"
                         aria-label="Empty place"
                       >
-                        —
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            className="tile-face"
+                            aria-label={
+                              "Add member to empty place " +
+                              (rows.length + index + 1)
+                            }
+                            onClick={onEmpty}
+                          >
+                            +
+                          </button>
+                        ) : (
+                          "—"
+                        )}
                       </li>
                     ),
                   )}
@@ -117,7 +133,7 @@ export function AttendanceGrid({
                 Attendance for {row.name}
                 <select
                   aria-label={"Attendance for " + row.name}
-                  disabled={pending}
+                  disabled={pending || session.phase !== "Ended"}
                   value={row.status}
                   onChange={(e) =>
                     void save(
@@ -138,7 +154,10 @@ export function AttendanceGrid({
                   ))}
                 </select>
               </label>
-              {!row.source && (
+              {session.phase !== "Ended" && (
+                <p>Attendance can be marked after the event ends.</p>
+              )}
+              {
                 <button
                   disabled={pending}
                   className="remove"
@@ -149,9 +168,9 @@ export function AttendanceGrid({
                     )
                   }
                 >
-                  Remove from roster
+                  Remove from Roll Call
                 </button>
-              )}
+              }
             </>
           ) : (
             <p>Member has left this roster.</p>
