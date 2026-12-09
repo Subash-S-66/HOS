@@ -8,7 +8,7 @@ const rateLimit = require('express-rate-limit');
 const slowDown = require('express-slow-down');
 const { body, param, query } = require('express-validator');
 const cloudinary = require('cloudinary').v2;
-const nodemailer = require('nodemailer');
+const { relayConfigured, sendRecruitmentMail } = require('./mail-relay');
 const {
   Settings,
   Tool,
@@ -22,7 +22,7 @@ const {
   AssistantMessage,
   SVSHistory,
 } = require('./models');
-const { jwtSecret, cloudinary: cloudinaryConfig, mail, clientOrigin } = require('./config');
+const { jwtSecret, cloudinary: cloudinaryConfig, clientOrigin } = require('./config');
 const { validate, validateInput, adminOnly, readAdmin, revokeAdmin } = require('./middleware');
 
 const router = express.Router();
@@ -886,25 +886,28 @@ router.post(
     await tally('applications');
 
     const senderName = site?.recruitmentEmailSenderName || 'HOS Recruitment';
-    const receiverEmail = site?.recruitmentEmailReceiver || mail.to;
+    const receiverEmail = site?.recruitmentEmailReceiver || process.env.APPLICATION_EMAIL_TO;
 
-    if (mail.host && mail.user && mail.pass && receiverEmail) {
-      const transporter = nodemailer.createTransport({
-        host: mail.host,
-        port: mail.port,
-        secure: mail.port === 465,
-        auth: { user: mail.user, pass: mail.pass },
-      });
+    if (relayConfigured()) {
+      const sendMail = async (kind, html) => {
+        try {
+          await sendRecruitmentMail({
+            kind,
+            applicationId: application.id,
+            applicant: application.email,
+            recipient: kind === 'leadership' ? receiverEmail : undefined,
+            sender: senderName,
+            html,
+          });
+        } catch {
+          console.error('Recruitment email was not sent.', { kind, applicationId: application.id });
+        }
+      };
 
       const themeColor = /^#[0-9a-f]{6}$/i.test(site?.primaryColor ?? '') ? site.primaryColor : '#00f3ff';
 
       // 1. Send details to leadership
-      await transporter.sendMail({
-        from: { name: senderName, address: mail.user },
-        to: receiverEmail,
-        replyTo: application.email,
-        subject: `New HOS Recruitment Application: ${application.playerName}`,
-        html: `
+      const leadership = sendMail("leadership", `
           <div style="background-color: #09090b; color: #fafafa; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 24px; border: 1px solid ${themeColor}; border-radius: 16px; max-width: 600px; margin: 0 auto;">
             <div style="text-align: center; border-bottom: 1px solid #27272a; padding-bottom: 16px; margin-bottom: 24px;">
               <h1 style="color: ${themeColor}; font-size: 24px; font-weight: bold; letter-spacing: 2px; margin: 0;">HOS RECRUITMENT</h1>
@@ -947,16 +950,10 @@ router.post(
               To reply to this applicant directly, simply hit Reply to this email notification.
             </div>
           </div>
-        `,
-      });
+        `);
 
-      // 2. Send confirmation receipt to applicant
-      try {
-        await transporter.sendMail({
-          from: { name: senderName, address: mail.user },
-          to: application.email,
-          subject: `HOS Application Confirmation - ${application.playerName}`,
-          html: `
+      // 2. Send confirmation receipt to applicant.
+      const receipt = sendMail("receipt", `
             <div style="background-color: #09090b; color: #fafafa; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 24px; border: 1px solid ${themeColor}; border-radius: 16px; max-width: 600px; margin: 0 auto;">
               <div style="text-align: center; border-bottom: 1px solid #27272a; padding-bottom: 16px; margin-bottom: 24px;">
                 <h1 style="color: ${themeColor}; font-size: 24px; font-weight: bold; letter-spacing: 2px; margin: 0;">APPLICATION RECEIVED</h1>
@@ -1011,11 +1008,8 @@ router.post(
                 Best regards,<br/><strong>${escapeHtml(senderName)} Team</strong>
               </div>
             </div>
-          `,
-        });
-      } catch (confirmErr) {
-        console.error('Failed to send confirmation email to applicant:', confirmErr);
-      }
+          `);
+      await Promise.all([leadership, receipt]);
     }
 
     res.status(201).json({ id: application.id });

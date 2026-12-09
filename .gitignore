@@ -48,3 +48,7 @@ server/.env.local
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Mail relay templates contain placeholders only.
+!mail-relay/.env.example
+!server/.env.relay.example

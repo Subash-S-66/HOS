@@ -11,8 +11,8 @@ and site settings. Copy the existing `JWT_SECRET`, `ADMIN_USERNAME`, and
 `ADMIN_PASSWORD` to preserve admin access. Set `CLIENT_ORIGIN` to the frontend
 origin, without a trailing slash. Use a comma-separated list for multiple trusted
 origins. Include any Vercel preview origin that needs to sign in, submit forms,
-or connect to chat. Copy the existing `CLOUDINARY_*`, `SMTP_*`, and
-`APPLICATION_EMAIL_TO` settings if those integrations are in use.
+or connect to chat. Copy the existing `CLOUDINARY_*` settings if gallery uploads are in use.
+Recruitment email uses a separate [Vercel mail relay](mail-relay/README.md).
 
 ## Vercel frontend
 
