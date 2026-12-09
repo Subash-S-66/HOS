@@ -477,3 +477,18 @@
   color: var(--muted);
   font-size: 12px;
 }
+
+.member-directory-row, .member-stats-list li {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.member-directory-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.member-directory-row strong { flex: 1; }
+.member-directory-row button { min-height: 44px; }
+.member-stats-list { margin-top: 16px; }
+.member-stats-list .session-stats { margin-top: 4px; }

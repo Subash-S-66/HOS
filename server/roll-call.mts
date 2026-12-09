@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { publicEventFilter } from "./event-visibility.cjs";
 import type {
   Change,
+  ChangeResult,
   Member,
   Register,
   Session,
@@ -42,7 +43,9 @@ function collections() {
   return {
     events: db.collection<Source>("events"),
     sheets: db.collection<Sheet>("rollcalls"),
-    members: db.collection<{ _id: string; name: string }>("rollcallmembers"),
+    members: db.collection<{ _id: string; name: string; deleted?: boolean }>(
+      "rollcallmembers",
+    ),
   };
 }
 type Collections = Awaited<ReturnType<typeof collections>>;
@@ -174,9 +177,12 @@ async function readRegister(
     ...eventSources.map((event) => identify(event.title)),
     ...records.flatMap((sheet) => (sheet.title ? [identify(sheet.title)] : [])),
   ]);
+  const removedMembers = new Set(
+    directory.filter((member) => member.deleted).map((member) => member._id),
+  );
   const names = new Map(
     directory
-      .filter((member) => !eventTitles.has(member._id))
+      .filter((member) => !member.deleted && !eventTitles.has(member._id))
       .map((member) => [member._id, member.name]),
   );
   const discovered = new Map<string, string>();
@@ -193,7 +199,7 @@ async function readRegister(
     const roster = new Map([...Object.entries(sheet?.manual || {}), ...signup]);
     const rows = Array.from(roster, ([key, name]) => {
       if (eventTitles.has(key)) return null;
-      if (admin && !names.has(key)) {
+      if (admin && !names.has(key) && !removedMembers.has(key)) {
         names.set(key, name);
         discovered.set(key, name);
       }
@@ -270,12 +276,34 @@ async function saveMembers(db: Pick<Collections, "members">, list: Member[]) {
   );
 }
 
-export async function changeRegister(
-  change: Change,
-): Promise<{ error?: string }> {
+export async function changeRegister(change: Change): Promise<ChangeResult> {
   const db = collections();
   if (!change || typeof change !== "object")
     return { error: "Invalid Roll Call request." };
+  if (change.kind === "rename-member" || change.kind === "delete-member") {
+    if (!validKey(change.key)) return { error: "Choose a saved member." };
+    const filter = { _id: change.key, deleted: { $ne: true } };
+    if (change.kind === "delete-member") {
+      const result = await db.members.updateOne(filter, {
+        $set: { deleted: true },
+      });
+      return result.matchedCount
+        ? {}
+        : { error: "This member is no longer in the directory." };
+    }
+    const name = typeof change.name === "string" ? change.name.trim() : "";
+    if (!name || name.length > 40)
+      return { error: "Enter a game name of 1–40 characters." };
+    const directory = await db.members
+      .find({ deleted: { $ne: true }, _id: { $ne: change.key } })
+      .toArray();
+    if (directory.some((member) => identify(member.name) === identify(name)))
+      return { error: "A member with that name is already saved." };
+    const result = await db.members.updateOne(filter, { $set: { name } });
+    return result.matchedCount
+      ? {}
+      : { error: "This member is no longer in the directory." };
+  }
   if (change.kind === "members") {
     if (
       !Array.isArray(change.names) ||
@@ -304,9 +332,18 @@ export async function changeRegister(
       return {
         error: "Enter members’ in-game names instead of an event title.",
       };
-    await saveMembers(
-      db,
-      Array.from(list, ([key, name]) => ({ key, name })),
+    const saved = await db.members.find({}).toArray();
+    const byName = new Map(
+      saved.map((member) => [identify(member.name), member]),
+    );
+    await db.members.bulkWrite(
+      Array.from(list, ([key, name]) => ({
+        updateOne: {
+          filter: { _id: byName.get(key)?._id ?? key },
+          update: { $setOnInsert: { name }, $unset: { deleted: "" } },
+          upsert: true,
+        },
+      })),
     );
     return {};
   }
@@ -337,6 +374,15 @@ export async function changeRegister(
       : (sheet?.completedEvent ?? event);
   if (change.kind !== "create" && !source?.votingEnabled && !sheet?.standalone)
     return { error: "This session could not be found." };
+  const timing =
+    change.kind === "create"
+      ? null
+      : schedule(
+          source ? undefined : (sheet ?? undefined),
+          source ?? undefined,
+        );
+  if (timing && Date.now() >= timing.end)
+    return { error: "This event is in History. Its attendance is locked." };
   const rosterKeys = new Set(Object.keys(sheet?.manual ?? {}));
   for (const participant of source?.participants ?? []) {
     if (
@@ -360,6 +406,8 @@ export async function changeRegister(
       { $setOnInsert: { _id } },
       { upsert: true },
     );
+    if (timing && Date.now() >= timing.end)
+      return { error: "This event is in History. Its attendance is locked." };
     const result = await db.sheets.updateOne(snapshot, update);
     return result.matchedCount
       ? {}
@@ -410,9 +458,12 @@ export async function changeRegister(
       !change.keys.every(validKey)
     )
       return { error: "Select between 1 and 200 saved members." };
-    const { members } = await readRegister(db, true);
     const selected = new Set(change.keys);
-    const picks = members.filter((m) => selected.has(m.key));
+    const picks = (
+      await db.members
+        .find({ _id: { $in: [...selected] }, deleted: { $ne: true } })
+        .toArray()
+    ).map((member) => ({ key: member._id, name: member.name }));
     if (picks.length !== selected.size)
       return {
         error: "A selected member is unavailable. Refresh the directory.",
@@ -423,11 +474,11 @@ export async function changeRegister(
       (sheet?.capacity ?? (source?.maxParticipants === 20 ? 20 : 25))
     )
       return { error: "The selected members exceed the available places." };
-    await saveMembers(db, picks);
-    return updateSheet({
+    const result = await updateSheet({
       $set: Object.fromEntries(picks.map((m) => ["manual." + m.key, m.name])),
       $unset: Object.fromEntries(picks.map((m) => ["excluded." + m.key, ""])),
     });
+    return result.error ? result : { enrolled: picks };
   }
   if (change.kind === "remove") {
     if (!validKey(change.key) || !rosterKeys.has(change.key))
@@ -439,11 +490,8 @@ export async function changeRegister(
   }
   if (change.kind !== "status" && change.kind !== "bulk-status")
     return { error: "Unknown attendance change." };
-  if (
-    Date.now() <
-    schedule(source ? undefined : (sheet ?? undefined), source ?? undefined).end
-  )
-    return { error: "Attendance can be marked after the event ends." };
+  if (timing && Date.now() < timing.start.getTime())
+    return { error: "Attendance can be marked once the event starts." };
   const updates = change.kind === "status" ? [change] : change.updates;
   if (
     !Array.isArray(updates) ||

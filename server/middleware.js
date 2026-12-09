@@ -1,4 +1,6 @@
 const jwt = require('jsonwebtoken');
+const { createHash } = require('node:crypto');
+const { connection } = require('mongoose');
 const { validationResult } = require('express-validator');
 const { jwtSecret } = require('./config');
 
@@ -17,7 +19,7 @@ const sanitizeDeep = (obj) => {
 /**
  * validate – runs express-validator checks and sanitizes the request body.
  */
-function validate(req, res, next) {
+function validateInput(req, res, next) {
   const result = validationResult(req);
   if (!result.isEmpty()) {
     return res.status(422).json({
@@ -25,8 +27,14 @@ function validate(req, res, next) {
       details: result.array().map(({ path, msg }) => ({ field: path, message: msg })),
     });
   }
-  req.body = sanitizeDeep(req.body || {});
   next();
+}
+
+function validate(req, res, next) {
+  validateInput(req, res, () => {
+    req.body = sanitizeDeep(req.body || {});
+    next();
+  });
 }
 
 /**
@@ -34,7 +42,9 @@ function validate(req, res, next) {
  * Always returns the same generic 401 to avoid leaking whether the token
  * is missing, expired, or just invalid (prevents enumeration).
  */
-function readAdmin(req) {
+const revokedSessions = () => connection.db.collection("revokedAdminSessions");
+
+async function readAdmin(req) {
   try {
     let token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
     if (token === 'undefined' || token === 'null') {
@@ -48,17 +58,29 @@ function readAdmin(req) {
     const payload = jwt.verify(token, jwtSecret, {
       algorithms: ['HS256'], // be explicit — reject HS384/RS256 etc.
     });
-    if (payload.role !== 'admin') throw new Error('Forbidden');
-    return payload;
+    if (payload.role !== 'admin' || !Number.isFinite(payload.exp)) throw new Error('Forbidden');
+    const key = createHash('sha256').update(token).digest('hex');
+    if (await revokedSessions().findOne({ _id: key }, { projection: { _id: 1 } })) return null;
+    return { ...payload, sessionKey: key };
   } catch {
     return null;
   }
 }
 
-function adminOnly(req, res, next) {
-  req.admin = readAdmin(req);
+async function adminOnly(req, res, next) {
+  req.admin = await readAdmin(req);
   if (!req.admin) return res.status(401).json({ error: 'Administrator authentication required' });
   next();
+}
+
+async function revokeAdmin(req) {
+  const admin = await readAdmin(req);
+  if (!admin) return;
+  await revokedSessions().updateOne(
+    { _id: admin.sessionKey },
+    { $set: { expiresAt: new Date(admin.exp * 1000) } },
+    { upsert: true },
+  );
 }
 
 /**
@@ -116,10 +138,10 @@ function errorHandler(error, _req, res, _next) {
   if (error.status === 400 && error.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Invalid JSON body' });
   }
-  // Log full error server-side only
-  console.error('[Error]', error.stack || error.message || error);
+  // Database and mail errors can include request values.
+  console.error('[Error]', error.name, error.code, error.stack?.split('\n').slice(1, 4).join('\n'));
   // Never expose internals to clients
   res.status(500).json({ error: 'An unexpected error occurred' });
 }
 
-module.exports = { validate, adminOnly, readAdmin, requireJson, noCache, errorHandler };
+module.exports = { validate, validateInput, adminOnly, readAdmin, revokeAdmin, requireJson, noCache, errorHandler };

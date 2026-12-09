@@ -1,11 +1,11 @@
 import { api } from "@/lib/api";
-import type { Change, Register } from "./types";
+import type { Change, ChangeResult, Register } from "./types";
 
 export function loadRegister() {
   return api<Register>("/roll-call");
 }
 
-export async function changeRegister(change: Change): Promise<{ error?: string }> {
+export async function changeRegister(change: Change): Promise<ChangeResult> {
   const response = await fetch("/api/roll-call", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -113,7 +113,14 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshConfig().catch(() => {});
+    const refresh = () => { void refreshConfig().catch(() => {}); };
+    refresh();
+    window.addEventListener("hos:login", refresh);
+    window.addEventListener("hos:logout", refresh);
+    return () => {
+      window.removeEventListener("hos:login", refresh);
+      window.removeEventListener("hos:logout", refresh);
+    };
   }, [refreshConfig]);
 
   useEffect(() => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
+import { formatUtcToTimezone, parseDateTimeInTimezone } from "@/lib/event-time";
 import { ChevronRight, Plus, RefreshCw, Users } from "lucide-react";
 import { AttendanceGrid } from "./attendance-grid";
 import { changeRegister, loadRegister } from "./actions";
@@ -15,16 +16,15 @@ import {
   type Status,
 } from "./types";
 
-const localDate = (iso: string) => {
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16);
-};
+const eventZone = "America/New_York";
 const displayDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
   });
 type Apply = (change: Change, message: string) => Promise<boolean>;
 
@@ -37,14 +37,27 @@ function SessionForm({
   apply: Apply;
   done: (id: string) => void;
 }) {
+  const [timeError, setTimeError] = useState("");
   const [title, setTitle] = useState(session?.title || "");
-  const [start, setStart] = useState(session ? localDate(session.start) : "");
+  const [start, setStart] = useState(
+    session ? formatUtcToTimezone(session.start, eventZone) : "",
+  );
   const [capacity, setCapacity] = useState<20 | 25>(session?.capacity ?? 25);
   const [id] = useState(
     () => session?.id || crypto.randomUUID().replaceAll("-", "").slice(0, 24),
   );
   async function save(e: FormEvent) {
     e.preventDefault();
+    let scheduled: string;
+    try {
+      scheduled = parseDateTimeInTimezone(start, eventZone).toISOString();
+      setTimeError("");
+    } catch {
+      setTimeError(
+        "Enter a valid Eastern time outside the daylight-saving gap.",
+      );
+      return;
+    }
     if (
       await apply(
         {
@@ -52,7 +65,7 @@ function SessionForm({
           id,
           capacity,
           title,
-          start: new Date(start).toISOString(),
+          start: scheduled,
         },
         "Session saved.",
       )
@@ -79,7 +92,7 @@ function SessionForm({
             />
           </label>
           <label>
-            Start time · local
+            Start time · Eastern (EDT/EST)
             <input
               type="datetime-local"
               required
@@ -99,6 +112,7 @@ function SessionForm({
           <option value={25}>25 participants</option>
         </select>
       </label>
+      {timeError && <p role="alert">{timeError}</p>}
       <div className="roll-buttons">
         <button className="gold-button">Save session</button>
         <button type="button" onClick={() => done(session?.id || "")}>
@@ -122,6 +136,9 @@ function Directory({
   const [names, setNames] = useState("");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const [renaming, setRenaming] = useState("");
+  const [newName, setNewName] = useState("");
+  const [deleting, setDeleting] = useState("");
   const enlisted = new Set(session?.rows.map((r) => r.key));
   const available = data.members.filter(
     (m) =>
@@ -258,7 +275,84 @@ function Directory({
       {!session && (
         <ul className="member-list" aria-label="Saved members">
           {data.members.map((member) => (
-            <li key={member.key}>{member.name}</li>
+            <li key={member.key} className="member-directory-row">
+              {renaming === member.key ? (
+                <form
+                  className="roll-buttons"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (
+                      await apply(
+                        {
+                          kind: "rename-member",
+                          key: member.key,
+                          name: newName,
+                        },
+                        "Member name updated.",
+                      )
+                    )
+                      setRenaming("");
+                  }}
+                >
+                  <input
+                    required
+                    maxLength={40}
+                    aria-label="New member name"
+                    value={newName}
+                    onChange={(event) => setNewName(event.target.value)}
+                  />
+                  <button className="ghost-button">Save name</button>
+                  <button type="button" onClick={() => setRenaming("")}>
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <strong>{member.name}</strong>
+                  {deleting === member.key ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (
+                            await apply(
+                              { kind: "delete-member", key: member.key },
+                              "Member removed from the directory.",
+                            )
+                          )
+                            setDeleting("");
+                        }}
+                      >
+                        Confirm removal
+                      </button>
+                      <button type="button" onClick={() => setDeleting("")}>
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${member.name}`}
+                        onClick={() => {
+                          setRenaming(member.key);
+                          setNewName(member.name);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${member.name}`}
+                        onClick={() => setDeleting(member.key)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+            </li>
           ))}
         </ul>
       )}
@@ -306,7 +400,7 @@ function BulkAttendance({
       ? [{ key: row.key, status: draft[row.key] }]
       : [],
   );
-  if (session.phase !== "Ended" || !session.rows.length) return null;
+  if (session.phase !== "In progress" || !session.rows.length) return null;
   return (
     <details className="roll-panel bulk-attendance">
       <summary>Mark attendance in bulk</summary>
@@ -384,6 +478,72 @@ function BulkAttendance({
   );
 }
 
+function MemberStats({ sessions }: { sessions: Session[] }) {
+  const [query, setQuery] = useState("");
+  const totals = new Map<
+    string,
+    {
+      name: string;
+      joined: number;
+      signed: number;
+      played: number;
+      absent: number;
+      afk: number;
+    }
+  >();
+  for (const session of sessions) {
+    for (const row of session.rows) {
+      const total = totals.get(row.key) ?? {
+        name: row.name,
+        joined: 0,
+        signed: 0,
+        played: 0,
+        absent: 0,
+        afk: 0,
+      };
+      total.name = row.name;
+      total.joined++;
+      total[row.status]++;
+      totals.set(row.key, total);
+    }
+  }
+  const matches = [...totals.entries()]
+    .filter(([, member]) =>
+      member.name.toLowerCase().includes(query.trim().toLowerCase()),
+    )
+    .sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  return (
+    <section className="roll-panel" aria-label="Member stats">
+      <label>
+        Search member stats
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {matches.length ? (
+        <ul className="member-stats-list">
+          {matches.map(([key, member]) => (
+            <li key={key}>
+              <strong>{member.name}</strong>
+              <div className="session-stats">
+                <span className="signed">{member.joined} signups</span>
+                <span className="played">{member.played} played</span>
+                <span className="absent">{member.absent} no-show</span>
+                <span className="afk">{member.afk} AFK</span>
+                <span>{member.signed} unmarked</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No members found.</p>
+      )}
+    </section>
+  );
+}
+
 export default function RollCallWorkspace({
   requested,
   canEdit,
@@ -396,6 +556,7 @@ export default function RollCallWorkspace({
   const [data, setData] = useState<Register>();
   const dialog = useRef<HTMLDialogElement>(null);
   const memberDialog = useRef<HTMLDialogElement>(null);
+  const [showStats, setShowStats] = useState(false);
   const [editingRoster, setEditingRoster] = useState(canEdit && startEditing);
   const [pinned, setPinned] = useState(requested);
   const [section, setSection] = useState<Section>("upcoming");
@@ -446,7 +607,27 @@ export default function RollCallWorkspace({
         setError(result.error);
         return false;
       }
-      if (!(await refresh())) {
+      if (change.kind === "enroll" && result.enrolled) {
+        const enrolled = result.enrolled;
+        setData(
+          (current) =>
+            current && {
+              ...current,
+              sessions: current.sessions.map((session) => {
+                if (session.id !== change.id) return session;
+                const rows = [...session.rows];
+                for (const member of enrolled) {
+                  if (!rows.some((row) => row.key === member.key))
+                    rows.push({ ...member, source: false, status: "signed" });
+                }
+                return {
+                  ...session,
+                  rows: rows.sort((a, b) => a.name.localeCompare(b.name)),
+                };
+              }),
+            },
+        );
+      } else if (!(await refresh())) {
         setError(
           "The change was saved, but the list could not refresh. Use Refresh roster to reload it.",
         );
@@ -469,6 +650,7 @@ export default function RollCallWorkspace({
   const choices = data?.sessions.filter((s) => s.section === tab) ?? [];
   if (tab === "history") choices.reverse();
   const active = pinnedSession;
+  const canEditActive = canEdit && active?.section === "upcoming";
   const showDetails = !!active && mode !== "create";
   useEffect(() => {
     if (showDetails && !dialog.current?.open) dialog.current?.showModal();
@@ -479,6 +661,7 @@ export default function RollCallWorkspace({
   ];
 
   const chooseTab = (value: Section) => {
+    setShowStats(false);
     setSection(value);
     setPinned("");
     setMode("view");
@@ -503,7 +686,7 @@ export default function RollCallWorkspace({
               <button
                 type="button"
                 key={value}
-                aria-pressed={tab === value}
+                aria-pressed={!showStats && tab === value}
                 onClick={() => chooseTab(value)}
               >
                 {label}{" "}
@@ -512,100 +695,122 @@ export default function RollCallWorkspace({
                 </span>
               </button>
             ))}
-          </nav>
-          <div className="roll-tools">
-            {canEdit ? (
-              <button
-                className="ghost-button"
-                onClick={() => setMode("create")}
-              >
-                <Plus size={15} /> Add event
-              </button>
-            ) : (
-              <Link
-                className="ghost-button"
-                href={
-                  "/admin/login?returnTo=roll-call" +
-                  (active ? "&event=" + active.id : "")
-                }
-              >
-                Admin sign in
-              </Link>
-            )}
             <button
-              aria-label="Refresh roster"
-              className="roll-refresh"
-              onClick={refresh}
-            >
-              <RefreshCw size={16} />
-            </button>
-          </div>
-          {canEdit && mode === "create" ? (
-            <SessionForm
-              apply={apply}
-              done={(id) => {
-                setPinned(id);
-                setMode("view");
+              type="button"
+              aria-pressed={showStats}
+              onClick={() => {
+                chooseTab("upcoming");
+                setShowStats(true);
               }}
-            />
+            >
+              Member stats
+            </button>
+          </nav>
+          {showStats ? (
+            <MemberStats sessions={data.sessions} />
           ) : (
             <>
-              {choices.length ? (
-                <ul
-                  aria-label="Roll call events"
-                  className={tab === "upcoming" ? "session-cards" : undefined}
+              <div className="roll-tools">
+                {canEdit ? (
+                  <button
+                    className="ghost-button"
+                    onClick={() => setMode("create")}
+                  >
+                    <Plus size={15} /> Add event
+                  </button>
+                ) : (
+                  <Link
+                    className="ghost-button"
+                    href={
+                      "/admin/login?returnTo=roll-call" +
+                      (active ? "&event=" + active.id : "")
+                    }
+                  >
+                    Admin sign in
+                  </Link>
+                )}
+                <button
+                  aria-label="Refresh roster"
+                  className="roll-refresh"
+                  onClick={refresh}
                 >
-                  {choices.map((item) => (
-                    <li
-                      className={
-                        tab === "upcoming"
-                          ? "session-card glass-panel"
-                          : "session-row"
-                      }
-                      key={item.id}
-                    >
-                      <div className="session-head">
-                        <strong title={item.title}>{item.title}</strong>
-                        {!item.linked && (
-                          <span className="session-source">Roll Call only</span>
-                        )}
-                        <time dateTime={item.start}>
-                          {displayDate(item.start)}
-                        </time>
-                        <button
-                          className="ghost-button"
-                          aria-label={"View " + item.title}
-                          onClick={() => setPinned(item.id)}
-                        >
-                          View
-                        </button>
-                      </div>
-                      <div className="session-stats">
-                        <span>
-                          {item.rows.length}/{item.capacity} participants
-                        </span>
-                        {tab === "upcoming" ? (
-                          <EventTimer session={item} />
-                        ) : (
-                          <span>Ended</span>
-                        )}
-                        {Object.entries(statuses).map(([key, status]) => (
-                          <span key={key} className={key}>
-                            {
-                              item.rows.filter((row) => row.status === key)
-                                .length
-                            }{" "}
-                            {status.label}
-                          </span>
-                        ))}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                  <RefreshCw size={16} />
+                </button>
+              </div>
+              {canEdit && mode === "create" ? (
+                <SessionForm
+                  apply={apply}
+                  done={(id) => {
+                    setPinned(id);
+                    setMode("view");
+                  }}
+                />
               ) : (
-                <p>No {tab === "history" ? "past" : tab} rosters yet.</p>
+                <>
+                  {choices.length ? (
+                    <ul
+                      aria-label="Roll call events"
+                      className={
+                        tab === "upcoming" ? "session-cards" : undefined
+                      }
+                    >
+                      {choices.map((item) => (
+                        <li
+                          className={
+                            tab === "upcoming"
+                              ? "session-card glass-panel"
+                              : "session-row"
+                          }
+                          key={item.id}
+                        >
+                          <div className="session-head">
+                            <strong title={item.title}>{item.title}</strong>
+                            {!item.linked && (
+                              <span className="session-source">
+                                Roll Call only
+                              </span>
+                            )}
+                            <time dateTime={item.start}>
+                              {displayDate(item.start)}
+                            </time>
+                            <button
+                              className="ghost-button"
+                              aria-label={"View " + item.title}
+                              onClick={() => setPinned(item.id)}
+                            >
+                              View
+                            </button>
+                          </div>
+                          <div className="session-stats">
+                            <span>
+                              {item.rows.length}/{item.capacity} participants
+                            </span>
+                            {tab === "upcoming" ? (
+                              <EventTimer session={item} />
+                            ) : (
+                              <span>Ended</span>
+                            )}
+                            {Object.entries(statuses).map(([key, status]) => (
+                              <span key={key} className={key}>
+                                {
+                                  item.rows.filter((row) => row.status === key)
+                                    .length
+                                }{" "}
+                                {status.label}
+                              </span>
+                            ))}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>No {tab === "history" ? "past" : tab} rosters yet.</p>
+                  )}
+                  {canEdit && !active && (
+                    <Directory data={data} apply={apply} />
+                  )}
+                </>
               )}
-              {canEdit && !active && <Directory data={data} apply={apply} />}
             </>
           )}
           {active && showDetails && (
@@ -633,7 +838,7 @@ export default function RollCallWorkspace({
               </header>
               {error && <p role="alert">{error}</p>}
               {notice && <p role="status">{notice}</p>}
-              {canEdit && mode === "edit" ? (
+              {canEditActive && mode === "edit" ? (
                 <SessionForm
                   session={active}
                   apply={apply}
@@ -657,7 +862,9 @@ export default function RollCallWorkspace({
                     </span>
                   </div>
                   <div className="roll-buttons">
-                    {canEdit ? (
+                    {active.section === "history" ? (
+                      <p>Attendance is locked in History.</p>
+                    ) : canEditActive ? (
                       <button
                         className="ghost-button"
                         onClick={() => setEditingRoster(!editingRoster)}
@@ -672,7 +879,7 @@ export default function RollCallWorkspace({
                         Edit Roll Call
                       </Link>
                     )}
-                    {canEdit && editingRoster && (
+                    {canEditActive && editingRoster && (
                       <>
                         <button
                           className="ghost-button"
@@ -691,11 +898,11 @@ export default function RollCallWorkspace({
                   </div>
                   <AttendanceGrid
                     session={active}
-                    canEdit={canEdit && editingRoster}
+                    canEdit={canEditActive && editingRoster}
                     apply={apply}
                     onEmpty={() => memberDialog.current?.showModal()}
                   />
-                  {canEdit && editingRoster && (
+                  {canEditActive && editingRoster && (
                     <BulkAttendance
                       key={active.id}
                       session={active}
@@ -707,7 +914,7 @@ export default function RollCallWorkspace({
                       Open alliance Events <ChevronRight size={15} />
                     </Link>
                   )}
-                  {canEdit && editingRoster && (
+                  {canEditActive && editingRoster && (
                     <dialog
                       ref={memberDialog}
                       className="session-dialog member-dialog"

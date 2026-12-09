@@ -133,7 +133,7 @@ export function AttendanceGrid({
                 Attendance for {row.name}
                 <select
                   aria-label={"Attendance for " + row.name}
-                  disabled={pending || session.phase !== "Ended"}
+                  disabled={pending || session.phase !== "In progress"}
                   value={row.status}
                   onChange={(e) =>
                     void save(
@@ -154,8 +154,8 @@ export function AttendanceGrid({
                   ))}
                 </select>
               </label>
-              {session.phase !== "Ended" && (
-                <p>Attendance can be marked after the event ends.</p>
+              {session.phase !== "In progress" && (
+                <p>Attendance can be marked once the event starts.</p>
               )}
               {
                 <button

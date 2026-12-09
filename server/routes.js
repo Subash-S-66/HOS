@@ -23,16 +23,17 @@ const {
   SVSHistory,
 } = require('./models');
 const { jwtSecret, cloudinary: cloudinaryConfig, mail, clientOrigin } = require('./config');
-const { validate, adminOnly, readAdmin } = require('./middleware');
+const { validate, validateInput, adminOnly, readAdmin, revokeAdmin } = require('./middleware');
 
 const router = express.Router();
 require("./hive-maps").mountHiveMaps(router);
+const ADMIN_SESSION_SECONDS = 24 * 60 * 60;
 const MAX_GALLERY_IMAGE_BYTES = 15 * 1024 * 1024;
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_GALLERY_IMAGE_BYTES },
-  fileFilter: (_req, file, cb) => cb(null, file.mimetype.startsWith('image/')),
+  limits: { fileSize: MAX_GALLERY_IMAGE_BYTES, files: 1, fields: 2, parts: 4, fieldSize: 2048, fieldNameSize: 32 },
+  fileFilter: (_req, file, cb) => cb(null, ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/heic', 'image/heif'].includes(file.mimetype)),
 });
 
 cloudinary.config(cloudinaryConfig);
@@ -210,7 +211,7 @@ router.post(
     body('username').isString().trim().isLength({ min: 1, max: 80 }),
     body('password').isString().isLength({ min: 1, max: 200 }),
   ],
-  validate,
+  validateInput,
   asyncRoute(async (req, res) => {
     const adminUsername = process.env.ADMIN_USERNAME;
     const adminPassword = process.env.ADMIN_PASSWORD;
@@ -231,13 +232,13 @@ router.post(
     const token = jwt.sign(
       { sub: admin.id, role: 'admin', username: admin.username },
       jwtSecret,
-      { algorithm: 'HS256', expiresIn: '8h' },
+      { algorithm: 'HS256', expiresIn: ADMIN_SESSION_SECONDS, jwtid: crypto.randomUUID() },
     );
     res.cookie('hos_admin_session', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 8 * 60 * 60 * 1000,
+      maxAge: ADMIN_SESSION_SECONDS * 1000,
       path: '/',
     });
     res.json({ token, admin });
@@ -245,15 +246,16 @@ router.post(
 );
 
 router.get('/auth/session', adminOnly, (req, res) => res.json({ username: req.admin.username }));
-router.post('/auth/logout', (_req, res) => {
+router.post('/auth/logout', asyncRoute(async (req, res) => {
+  await revokeAdmin(req);
   res.clearCookie('hos_admin_session', { path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
   res.json({ ok: true });
-});
+}));
 
 router.get('/roll-call', asyncRoute(async (req, res) => {
   await createDueRecurringEvents();
   const { loadRegister } = await import('./roll-call.mts');
-  res.json(await loadRegister(Boolean(readAdmin(req))));
+  res.json(await loadRegister(Boolean(await readAdmin(req))));
 }));
 
 router.post('/roll-call', adminOnly, asyncRoute(async (req, res) => {
@@ -315,9 +317,10 @@ router.put(
 
 router.get(
   '/settings',
-  asyncRoute(async (_req, res) => {
-    const site = (await Settings.findOne({ key: 'site' }).lean()) || {};
-    res.json(normalizeSite(site));
+  asyncRoute(async (req, res) => {
+    const site = normalizeSite((await Settings.findOne({ key: 'site' }).lean()) || {});
+    if (!(await readAdmin(req))) delete site.recruitmentEmailReceiver;
+    res.json(site);
   }),
 );
 
@@ -465,6 +468,11 @@ router.post(
 router.post(
   '/chat/message',
   chatLimiter,
+  [
+    body('serverNumber').isString().trim().matches(/^\d{1,4}$/),
+    body('allianceName').isString().trim().matches(/^[a-zA-Z]{3}$/),
+  ],
+  validate,
   asyncRoute(async (req, res) => {
     const gameName = cleanText(req.body.gameName, 40);
     const serverNumber = cleanText(req.body.serverNumber, 4);
@@ -534,6 +542,7 @@ router.get(
 
 router.get(
   '/users',
+  adminOnly,
   asyncRoute(async (_req, res) => {
     const users = await User.find().sort({ lastSeenAt: -1, createdAt: -1 }).limit(500).lean();
     res.json(users);
@@ -786,7 +795,16 @@ router.post(
           return res.status(409).json({ error: 'This event has reached the maximum number of participants.' });
         }
         updated = await Event.findOneAndUpdate(
-          { ...availableEvent, 'participants.participantId': { $ne: participantId } },
+          {
+            ...availableEvent,
+            'participants.participantId': { $ne: participantId },
+            $expr: {
+              $or: [
+                { $eq: [{ $ifNull: ['$maxParticipants', 0] }, 0] },
+                { $lt: [{ $size: { $ifNull: ['$participants', []] } }, '$maxParticipants'] },
+              ],
+            },
+          },
           { $push: { participants: { participantId, gameName: name } } },
           { returnDocument: 'after' },
         );
@@ -816,6 +834,10 @@ router.delete(
     }
     res.status(204).end();
   }),
+);
+
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
 );
 
 router.post(
@@ -848,9 +870,9 @@ router.post(
       });
     }
 
+    const { playerName, server, alliance, power, discord, email, message } = req.body;
     const application = await Application.create({
-      ...req.body,
-      ipAddress: ip,
+      playerName, server, alliance, power, discord, email, message, ipAddress: ip,
     });
     await tally('applications');
 
@@ -865,11 +887,11 @@ router.post(
         auth: { user: mail.user, pass: mail.pass },
       });
 
-      const themeColor = site?.primaryColor || '#00f3ff';
+      const themeColor = /^#[0-9a-f]{6}$/i.test(site?.primaryColor ?? '') ? site.primaryColor : '#00f3ff';
 
       // 1. Send details to leadership
       await transporter.sendMail({
-        from: `"${senderName}" <${mail.user}>`,
+        from: { name: senderName, address: mail.user },
         to: receiverEmail,
         replyTo: application.email,
         subject: `New HOS Recruitment Application: ${application.playerName}`,
@@ -884,33 +906,33 @@ router.post(
               <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
                 <tr>
                   <td style="color: #a1a1aa; padding: 6px 0; width: 150px;">Player Name:</td>
-                  <td style="color: #ffffff; font-weight: bold; padding: 6px 0;">${application.playerName}</td>
+                  <td style="color: #ffffff; font-weight: bold; padding: 6px 0;">${escapeHtml(application.playerName)}</td>
                 </tr>
                 <tr>
                   <td style="color: #a1a1aa; padding: 6px 0;">Email:</td>
-                  <td style="color: #ffffff; padding: 6px 0;">${application.email}</td>
+                  <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.email)}</td>
                 </tr>
                 <tr>
                   <td style="color: #a1a1aa; padding: 6px 0;">Current/Old Server:</td>
-                  <td style="color: #ffffff; padding: 6px 0;">${application.server || 'N/A'}</td>
+                  <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.server || 'N/A')}</td>
                 </tr>
                 <tr>
                   <td style="color: #a1a1aa; padding: 6px 0;">Current/Old Alliance:</td>
-                  <td style="color: #ffffff; padding: 6px 0;">${application.alliance || 'N/A'}</td>
+                  <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.alliance || 'N/A')}</td>
                 </tr>
                 <tr>
                   <td style="color: #a1a1aa; padding: 6px 0;">Current/Old Power:</td>
-                  <td style="color: #ffffff; padding: 6px 0;">${application.power || 'N/A'}</td>
+                  <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.power || 'N/A')}</td>
                 </tr>
                 <tr>
                   <td style="color: #a1a1aa; padding: 6px 0;">Discord URL:</td>
-                  <td style="color: #ffffff; padding: 6px 0;"><a href="${application.discord || '#'}" style="color: ${themeColor}; text-decoration: none;">${application.discord || 'N/A'}</a></td>
+                  <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.discord || 'N/A')}</td>
                 </tr>
               </table>
             </div>
             <div style="margin-bottom: 24px;">
               <h2 style="color: #ffffff; font-size: 16px; font-weight: bold; margin-bottom: 12px; border-left: 3px solid ${themeColor}; padding-left: 8px;">APPLICANT MESSAGE</h2>
-              <div style="background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.6; color: #e4e4e7; white-space: pre-wrap;">${application.message}</div>
+              <div style="background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.6; color: #e4e4e7; white-space: pre-wrap;">${escapeHtml(application.message)}</div>
             </div>
             <div style="text-align: center; border-top: 1px solid #27272a; padding-top: 16px; font-size: 12px; color: #71717a;">
               To reply to this applicant directly, simply hit Reply to this email notification.
@@ -922,7 +944,7 @@ router.post(
       // 2. Send confirmation receipt to applicant
       try {
         await transporter.sendMail({
-          from: `"${senderName}" <${mail.user}>`,
+          from: { name: senderName, address: mail.user },
           to: application.email,
           subject: `HOS Application Confirmation - ${application.playerName}`,
           html: `
@@ -932,7 +954,7 @@ router.post(
                 <p style="color: #a1a1aa; font-size: 12px; margin: 4px 0 0 0;">Thank you for applying to House Of Spanking</p>
               </div>
               <div style="font-size: 14px; line-height: 1.6; color: #e4e4e7; margin-bottom: 24px;">
-                <p>Hello <strong>${application.playerName}</strong>,</p>
+                <p>Hello <strong>${escapeHtml(application.playerName)}</strong>,</p>
                 <p>This is an automated confirmation that your recruitment application has been successfully received by the HOS leadership team.</p>
                 <p>We will review your details and respond to you within 24 hours.</p>
               </div>
@@ -954,30 +976,30 @@ router.post(
                 <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px;">
                   <tr>
                     <td style="color: #a1a1aa; padding: 6px 0; width: 150px;">Player Name:</td>
-                    <td style="color: #ffffff; font-weight: bold; padding: 6px 0;">${application.playerName}</td>
+                    <td style="color: #ffffff; font-weight: bold; padding: 6px 0;">${escapeHtml(application.playerName)}</td>
                   </tr>
                   <tr>
                     <td style="color: #a1a1aa; padding: 6px 0;">Current/Old Server:</td>
-                    <td style="color: #ffffff; padding: 6px 0;">${application.server || 'N/A'}</td>
+                    <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.server || 'N/A')}</td>
                   </tr>
                   <tr>
                     <td style="color: #a1a1aa; padding: 6px 0;">Current/Old Alliance:</td>
-                    <td style="color: #ffffff; padding: 6px 0;">${application.alliance || 'N/A'}</td>
+                    <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.alliance || 'N/A')}</td>
                   </tr>
                   <tr>
                     <td style="color: #a1a1aa; padding: 6px 0;">Current/Old Power:</td>
-                    <td style="color: #ffffff; padding: 6px 0;">${application.power || 'N/A'}</td>
+                    <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.power || 'N/A')}</td>
                   </tr>
                   <tr>
                     <td style="color: #a1a1aa; padding: 6px 0;">Discord URL:</td>
-                    <td style="color: #ffffff; padding: 6px 0;"><a href="${application.discord || '#'}" style="color: ${themeColor}; text-decoration: none;">${application.discord || 'N/A'}</a></td>
+                    <td style="color: #ffffff; padding: 6px 0;">${escapeHtml(application.discord || 'N/A')}</td>
                   </tr>
                 </table>
-                <div style="background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.6; color: #d4d4d8; white-space: pre-wrap;"><strong>Your Message:</strong><br/>${application.message}</div>
+                <div style="background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.6; color: #d4d4d8; white-space: pre-wrap;"><strong>Your Message:</strong><br/>${escapeHtml(application.message)}</div>
               </div>
 
               <div style="text-align: center; border-top: 1px solid #27272a; padding-top: 16px; font-size: 12px; color: #71717a;">
-                Best regards,<br/><strong>${senderName} Team</strong>
+                Best regards,<br/><strong>${escapeHtml(senderName)} Team</strong>
               </div>
             </div>
           `,
@@ -1001,6 +1023,7 @@ router.get(
 
 router.get(
   '/analytics/summary',
+  adminOnly,
   [query('range').optional().isIn(['today', '3d', '7d', '30d'])],
   validate,
   asyncRoute(async (req, res) => {
@@ -1029,7 +1052,7 @@ router.post(
 
 router.post(
   '/analytics/tool/:toolId',
-  [param('toolId').isString().trim().isLength({ max: 80 })],
+  [param('toolId').isString().trim().isLength({ max: 80 }).matches(/^[a-z0-9-]+$/i)],
   validate,
   asyncRoute(async (req, res) => {
     await tally(`popularTools.${req.params.toolId}`);

@@ -107,6 +107,7 @@ function connectDb() {
 async function initializeDb() {
   assertConfig();
   await mongoose.connect(mongoUri, { autoIndex: true });
+  await mongoose.connection.db.collection('revokedAdminSessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   await User.updateMany({ socketId: { $ne: null } }, { $set: { socketId: null } });
   await seedSvs();
   await ensureSvsDates();
@@ -115,6 +116,7 @@ async function initializeDb() {
 }
 
 const app = express();
+const allowedOrigins = new Set(clientOrigin.split(',').map(value => value.trim()));
 // Trust the first proxy (Cloudflare / Nginx) so req.ip reflects the real client IP.
 app.set('trust proxy', 1);
 
@@ -154,19 +156,16 @@ app.use(async (req, res, next) => {
 // ─── Compression & CORS ───────────────────────────────────────────────────────
 app.use(compression());
 app.use(cors({
-  origin: clientOrigin.split(',').map((v) => v.trim()),
+  origin: [...allowedOrigins],
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
   maxAge: 86400, // cache preflight for 24 h
 }));
 
-// ─── Logging ──────────────────────────────────────────────────────────────────
-// In production hide query strings (may contain tokens) from logs
-const logFormat = process.env.NODE_ENV === 'production'
-  ? ':remote-addr - :method :url :status :res[content-length] - :response-time ms'
-  : 'dev';
-app.use(morgan(logFormat));
+// Keep session identifiers and personal data out of query-string logs.
+morgan.token('request-path', req => req.originalUrl.split('?')[0]);
+app.use(morgan(':remote-addr - :method :request-path :status :res[content-length] - :response-time ms'));
 
 // ─── Body Parsing ─────────────────────────────────────────────────────────────
 // Keep the global limit small; multer handles multipart separately
@@ -175,6 +174,13 @@ app.use(express.urlencoded({ extended: false, limit: '10kb' }));
 
 // ─── MongoDB Operator Injection Prevention ────────────────────────────────────
 app.use(rejectMongoOperators);
+
+app.use('/api', (req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !allowedOrigins.has(origin))
+    return res.status(403).json({ error: 'Request origin is not allowed.' });
+  next();
+});
 
 // Render probes both the configured health path and the service root.
 app.get(['/', '/health'], (_req, res) => res.json({ ok: true }));
@@ -226,8 +232,12 @@ if (require.main === module) {
   const server = http.createServer(app);
   const io = new Server(server, {
     cors: {
-      origin: clientOrigin.split(',').map((v) => v.trim()),
+      origin: [...allowedOrigins],
       methods: ['GET', 'POST'],
+    },
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      callback(null, !origin || allowedOrigins.has(origin));
     },
     transports: ['websocket', 'polling'],
     // Tighter timeouts to reclaim resources faster from dead connections
@@ -244,7 +254,7 @@ if (require.main === module) {
   const MAX_CONNECTIONS_PER_IP = 5;
 
   io.use((socket, next) => {
-    const ip = socket.handshake.headers['x-forwarded-for']?.split(',')[0].trim()
+    const ip = socket.handshake.headers['x-forwarded-for']?.split(',').at(-1)?.trim()
       || socket.handshake.address;
     const count = connectionsPerIp.get(ip) || 0;
     if (count >= MAX_CONNECTIONS_PER_IP) {
@@ -273,9 +283,9 @@ if (require.main === module) {
         user = await createChatUser({ gameName, serverNumber, allianceName, socketId: socket.id });
         online.set(socket.id, user);
         io.emit('online-users', online.size);
-        reply?.({ ok: true, user: { id: user.id, gameName, serverNumber, allianceName } });
+        if (typeof reply === "function") reply({ ok: true, user: { id: user.id, gameName, serverNumber, allianceName } });
       } catch (err) {
-        reply?.({ ok: false, error: err.message || 'Invalid profile' });
+        if (typeof reply === "function") reply({ ok: false, error: 'Invalid profile' });
       }
     });
 
@@ -288,7 +298,10 @@ if (require.main === module) {
         if (!user) throw new Error('Profile required');
         if (Date.now() - lastMessageAt < 2000) throw new Error('Please slow down');
 
+        const value = cleanText(content, 1000);
+        if (!value) throw new Error('Invalid message');
         const now = Date.now();
+        lastMessageAt = now;
         messageTimestamps = messageTimestamps.filter((t) => now - t < 60 * 1000);
 
         const site = await Settings.findOne({ key: 'site' }).lean();
@@ -298,10 +311,6 @@ if (require.main === module) {
           throw new Error(`Limit of ${limit} messages per minute reached. Please wait.`);
         }
 
-        const value = cleanText(content, 1000);
-        if (!value) throw new Error('Invalid message');
-
-        lastMessageAt = now;
         messageTimestamps.push(now);
 
         const message = await Message.create({ userId: user._id, content: value });
@@ -312,9 +321,9 @@ if (require.main === module) {
           createdAt: message.createdAt,
           user: { gameName: user.gameName, serverNumber: user.serverNumber, allianceName: user.allianceName },
         });
-        reply?.({ ok: true });
+        if (typeof reply === "function") reply({ ok: true });
       } catch (error) {
-        reply?.({ ok: false, error: error.message || 'Unable to send message' });
+        if (typeof reply === "function") reply({ ok: false, error: 'Unable to send message' });
       }
     });
 
@@ -328,7 +337,11 @@ if (require.main === module) {
       const connectedUser = online.get(socket.id);
       online.delete(socket.id);
       if (connectedUser?._id) {
-        await setUserOffline(connectedUser._id, socket.id);
+        try {
+          await setUserOffline(connectedUser._id, socket.id);
+        } catch {
+          console.error('Could not update chat presence.');
+        }
       }
       io.emit('online-users', online.size);
     });

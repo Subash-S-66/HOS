@@ -34,6 +34,8 @@ export type Change =
       start: string;
       capacity: 20 | 25;
     }
+  | { kind: "rename-member"; key: string; name: string }
+  | { kind: "delete-member"; key: string }
   | { kind: "members"; names: string[] }
   | { kind: "enroll"; id: string; keys: string[] }
   | {
@@ -43,3 +45,5 @@ export type Change =
     }
   | { kind: "status"; id: string; key: string; status: Status }
   | { kind: "remove"; id: string; key: string };
+
+export type ChangeResult = { error?: string; enrolled?: Member[] };
