@@ -63,6 +63,7 @@ const publicEvent = (event) => {
 
 // A deterministic successor ID keeps a retry from creating a second occurrence.
 const createDueRecurringEvents = async (now = new Date()) => {
+  let createdOccurrence = false;
   const due = await Event.find({ recurrenceDays: { $gt: 0 }, endsAt: { $lte: now }, nextOccurrenceCreated: { $ne: true } }).lean();
   for (const event of due) {
     const end = new Date(event.endsAt).getTime();
@@ -97,10 +98,12 @@ const createDueRecurringEvents = async (now = new Date()) => {
         updatedAt: now,
       },
     }, { upsert: true, timestamps: false });
+    createdOccurrence = true;
     await Event.updateOne({ _id: event._id, nextOccurrenceCreated: { $ne: true } }, {
       $set: { nextOccurrenceCreated: true, archived: true },
     });
   }
+  return createdOccurrence;
 };
 
 const rangeStart = (range = 'today') => {
@@ -253,9 +256,15 @@ router.post('/auth/logout', asyncRoute(async (req, res) => {
 }));
 
 router.get('/roll-call', asyncRoute(async (req, res) => {
-  await createDueRecurringEvents();
-  const { loadRegister } = await import('./roll-call.mts');
-  res.json(await loadRegister(Boolean(await readAdmin(req))));
+  const roster = async () => {
+    const [{ loadRegister }, admin] = await Promise.all([
+      import('./roll-call.mts'),
+      readAdmin(req),
+    ]);
+    return loadRegister(Boolean(admin));
+  };
+  const [register, changed] = await Promise.all([roster(), createDueRecurringEvents()]);
+  res.json(changed ? await roster() : register);
 }));
 
 router.post('/roll-call', adminOnly, asyncRoute(async (req, res) => {
