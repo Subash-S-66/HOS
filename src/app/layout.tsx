@@ -5,9 +5,8 @@ import "@fontsource/cormorant-garamond/latin-600.css";
 import "@fontsource/cormorant-garamond/latin-600-italic.css";
 import "./globals.css";
 import { SiteProvider } from "@/components/SiteProvider";
-import SiteHeader from "@/components/SiteHeader";
+import { ThemeChrome, ThemeFooter } from "@/components/ThemeChrome";
 import PageBackButton from "@/components/PageBackButton";
-import SiteFooter from "@/components/SiteFooter";
 import GlobalNotifications from "@/components/GlobalNotifications";
 
 import { siteUrl } from "@/lib/search-pages";
@@ -102,10 +101,10 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground relative selection:bg-hos-red selection:text-white">
         <SiteProvider>
-          <SiteHeader />
+          <ThemeChrome />
           <PageBackButton />
           <main className="relative z-10 flex-1 flex flex-col">{children}</main>
-          <SiteFooter />
+          <ThemeFooter />
           <GlobalNotifications />
         </SiteProvider>
       </body>

@@ -3,11 +3,11 @@
 @theme inline {
   --color-background: #121310;
   --color-foreground: #f2ece1;
-  --color-neon-blue: #e3aa70;
-  --color-neon-purple: #dfac84;
-  --color-neon-green: #9cd0a2;
-  --color-neon-red: #ec987f;
-  --color-hos-red: #cc894e;
+  --color-neon-blue: var(--neon-blue, #e3aa70);
+  --color-neon-purple: var(--neon-purple, #dfac84);
+  --color-neon-green: var(--neon-green, #9cd0a2);
+  --color-neon-red: var(--neon-red, #ec987f);
+  --color-hos-red: var(--hos-red, #cc894e);
   --color-panel-bg: #201f1a;
   --color-panel-border: #504637;
   --font-sans: "Barlow", Arial, sans-serif;
@@ -945,28 +945,59 @@ body:has(.flag-full[open]){overflow:hidden}
   .hq-bar .site-theme-button { padding-inline: 4px; }
   .hq-bar .site-theme-button span { display: none; }
 }
-.foundation-home {
-  min-height: 100svh;
-  background: radial-gradient(ellipse at 50% 14%, #123640, #080d16 46%, #030508 80%);
-}
-.foundation-home .glass-panel {
-  background: linear-gradient(145deg, #11343f, #080c17);
-  border-color: #277185;
-  box-shadow: inset 0 1px 0 #85efff33, 0 10px 24px #0005;
-}
-.foundation-home .glass-panel > div[class*="border-hos-red"] { border-color: #65ecff; }
-.foundation-home .text-glow { text-shadow: 0 0 24px #65ecff80; }
-body:has(.hq-bar .site-theme-button[aria-pressed="true"]) .hq-header {
-  background: #070d17;
-  border-color: #277185;
-}
-body:has(.hq-bar .site-theme-button[aria-pressed="true"]) .roll-page {
-  --gold: #65ecff;
-  --rule: #355866;
-}
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-new(root) { animation-duration: 440ms; }
 }
 @media (prefers-reduced-motion: reduce) {
   .site-theme-button svg { transition: none; }
 }
+
+body:has([data-foundation-theme]) {
+  --background: #000;
+  --foreground: #e0e0e0;
+  --paper: var(--foreground);
+  --gold: #00f3ff;
+  --rule: #265059;
+  --theme-rgb: 0 243 255;
+  --color-panel-bg: rgba(10, 10, 20, 0.7);
+  --color-panel-border: rgba(0, 243, 255, 0.3);
+  --display: var(--font-sans);
+  --neon-blue: #00f3ff;
+  --neon-purple: #bc13fe;
+  --neon-green: #39ff14;
+  --neon-red: #ff003c;
+  --hos-red: #00f3ff;
+}
+
+body:has([data-foundation-theme]) {
+  background:
+    radial-gradient(900px circle at 12% 10%, rgb(var(--theme-rgb) / 0.18), transparent 60%),
+    radial-gradient(1100px circle at 88% 0%, rgb(var(--theme-rgb) / 0.12), transparent 58%),
+    linear-gradient(180deg, #080808 0%, #040404 45%, #020202 100%);
+  color: var(--foreground);
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+body:has([data-foundation-theme]) .glass-panel {
+  background:
+    linear-gradient(145deg, rgb(var(--theme-rgb) / 0.12), transparent 45%),
+    var(--color-panel-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgb(var(--theme-rgb) / 0.28);
+  box-shadow:
+    0 4px 30px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgb(var(--theme-rgb) / 0.12);
+}
+
+body:has([data-foundation-theme]) .text-glow {
+  text-shadow: 0 0 10px currentColor, 0 0 20px currentColor;
+}
+
+body:has([data-foundation-theme]) .box-glow {
+  box-shadow: 0 0 15px currentColor;
+}
+
+body:has([data-foundation-theme]) :is(.roll-panel, .session-dialog, .attendance-editor) { background: #0a151e; }
