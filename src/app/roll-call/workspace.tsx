@@ -124,29 +124,15 @@ function SessionForm({
   );
 }
 
-function Directory({
-  data,
-  session,
+function AddMembers({
   apply,
+  onSaved,
 }: {
-  data: Register;
-  session?: Session;
   apply: Apply;
+  onSaved?: () => void;
 }) {
   const [adding, setAdding] = useState(false);
   const [names, setNames] = useState("");
-  const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [renaming, setRenaming] = useState("");
-  const [newName, setNewName] = useState("");
-  const [deleting, setDeleting] = useState("");
-  const enlisted = new Set(session?.rows.map((r) => r.key));
-  const available = data.members.filter(
-    (m) =>
-      !enlisted.has(m.key) &&
-      m.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  const selection = picked.filter((key) => !enlisted.has(key));
   async function add(e: FormEvent) {
     e.preventDefault();
     const list = names
@@ -160,21 +146,19 @@ function Directory({
       )
     ) {
       setNames("");
-      setQuery("");
+      onSaved?.();
       setAdding(false);
     }
   }
   return (
-    <aside className="roll-panel directory">
-      <Users size={20} />
-      <h2>Member directory</h2>
+    <>
       <button
         type="button"
         className="ghost-button"
         aria-expanded={adding}
         onClick={() => setAdding(!adding)}
       >
-        {adding ? "Cancel adding members" : "Add new members"}
+        {adding ? "Cancel adding members" : "Add members"}
       </button>
       {adding && (
         <form onSubmit={add}>
@@ -191,6 +175,36 @@ function Directory({
           <button className="gold-button">Save members</button>
         </form>
       )}
+    </>
+  );
+}
+
+function Directory({
+  data,
+  session,
+  apply,
+}: {
+  data: Register;
+  session?: Session;
+  apply: Apply;
+}) {
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [renaming, setRenaming] = useState("");
+  const [newName, setNewName] = useState("");
+  const [deleting, setDeleting] = useState("");
+  const enlisted = new Set(session?.rows.map((r) => r.key));
+  const available = data.members.filter(
+    (m) =>
+      !enlisted.has(m.key) &&
+      m.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const selection = picked.filter((key) => !enlisted.has(key));
+  return (
+    <aside className="roll-panel directory">
+      <Users size={20} />
+      <h2>Member directory</h2>
+      {session && <AddMembers apply={apply} onSaved={() => setQuery("")} />}
       {session && (
         <>
           <hr />
@@ -728,6 +742,11 @@ export default function RollCallWorkspace({
           </nav>
           {showStats ? (
             <>
+              {canEdit && (
+                <div className="roll-tools">
+                  <AddMembers apply={apply} />
+                </div>
+              )}
               <MemberStats sessions={data.sessions} members={data.members} />
               {canEdit && <Directory data={data} apply={apply} />}
             </>
