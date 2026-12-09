@@ -173,6 +173,9 @@ app.use(express.urlencoded({ extended: false, limit: '10kb' }));
 // ─── MongoDB Operator Injection Prevention ────────────────────────────────────
 app.use(rejectMongoOperators);
 
+// Render probes both the configured health path and the service root.
+app.get(['/', '/health'], (_req, res) => res.json({ ok: true }));
+
 // ─── Rate Limiters ────────────────────────────────────────────────────────────
 // 1. Global safety net — very generous, just blocks floods
 const globalLimiter = rateLimit({
@@ -207,9 +210,6 @@ const writeLimiter = rateLimit({
 app.use(globalLimiter);
 app.use('/api', publicReadLimiter);
 app.use('/api', writeLimiter);
-
-// ─── Health Check (no auth, no rate limit overhead) ───────────────────────────
-app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // ─── API Routes ───────────────────────────────────────────────────────────────
 // Apply requireJson + noCache to all API calls
