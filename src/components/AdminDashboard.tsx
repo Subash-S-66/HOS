@@ -99,16 +99,33 @@ const slotsConfig = [
 ];
 
 const battlefieldOffsetStorageKey = "hos-battlefield-slot-offset";
+const battlefieldCloseOffsetStorageKey = "hos-battlefield-close-offset";
 
-const readStoredSlotOffset = (): number => {
+const readStoredOffset = (key: string, min = -720, max = 720): number => {
   if (typeof window === "undefined") return 0;
   try {
-    const raw = Number(localStorage.getItem(battlefieldOffsetStorageKey) || "0");
-    return Number.isFinite(raw) ? Math.max(-720, Math.min(720, Math.trunc(raw))) : 0;
+    const raw = Number(localStorage.getItem(key) || "0");
+    return Number.isFinite(raw) ? Math.max(min, Math.min(max, Math.trunc(raw))) : 0;
   } catch {
     return 0;
   }
 };
+
+const persistStoredOffset = (key: string, value: number) => {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore storage errors when localStorage is unavailable.
+  }
+};
+
+const getMaxCloseOffsetForSlot = (slotNum: number): number => {
+  const slotConfig = slotsConfig[slotNum - 1];
+  return slotConfig ? Math.max(0, (slotConfig.startHour - 2) * 60) : 60;
+};
+
+const clampCloseOffsetForSlot = (closeOffset: number, slotNum: number): number =>
+  Math.max(-720, Math.min(getMaxCloseOffsetForSlot(slotNum), Math.trunc(closeOffset)));
 
 const addDaysStr = (dateStr: string, days: number): string => {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -186,8 +203,9 @@ const formatRangeInZone = (start: Date, end: Date, timeZone?: string): string =>
     : `${startDay}, ${startTime} ~ ${endDay}, ${endTime}`;
 };
 
-const formatVotingCloseTimes = (baseDateStr: string, offsetMinutes: number) => {
-  const shifted = formatShiftedDateTime(baseDateStr, 120 + offsetMinutes);
+const formatVotingCloseTimes = (baseDateStr: string, slotOffsetMinutes: number, closeOffsetMinutes = 0) => {
+  const totalMinutes = 120 + slotOffsetMinutes + closeOffsetMinutes;
+  const shifted = formatShiftedDateTime(baseDateStr, totalMinutes);
   const closeDate = safeParseEastern(shifted.local);
   if (closeDate) {
     return {
@@ -195,7 +213,7 @@ const formatVotingCloseTimes = (baseDateStr: string, offsetMinutes: number) => {
       easternText: formatDateShortInZone(closeDate, "America/New_York"),
     };
   }
-  const modMinutes = (((120 + offsetMinutes) % 1440) + 1440) % 1440;
+  const modMinutes = ((totalMinutes % 1440) + 1440) % 1440;
   const hour24 = Math.floor(modMinutes / 60);
   const mins = modMinutes % 60;
   const period = hour24 >= 12 ? "PM" : "AM";
@@ -360,6 +378,102 @@ function Field({
         className={input}
       />
     </label>
+  );
+}
+
+function OffsetShiftEditor({
+  title,
+  value,
+  inputValue,
+  committedValue,
+  min,
+  max,
+  previewText,
+  onChange,
+  onInputChange,
+  onBlurInput,
+  onCancel,
+  onApply,
+}: {
+  title: string;
+  value: number;
+  inputValue: string;
+  committedValue: number;
+  min: number;
+  max: number;
+  previewText?: string;
+  onChange: (nextOffset: number) => void;
+  onInputChange: (raw: string) => void;
+  onBlurInput: () => void;
+  onCancel: () => void;
+  onApply: () => void;
+}) {
+  const hasChanges = value !== committedValue;
+  return (
+    <div className="rounded-lg border border-white/10 bg-black/35 p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-zinc-300">
+          {title} ({formatOffsetLabel(value)})
+        </span>
+        <button
+          type="button"
+          disabled={value === 0}
+          onClick={() => onChange(0)}
+          className="rounded border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300 transition hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          Reset
+        </button>
+      </div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {[
+          { label: "-60m (-1h)", delta: -60 },
+          { label: "-30m", delta: -30 },
+          { label: "+30m", delta: 30 },
+          { label: "+60m (+1h)", delta: 60 },
+        ].map(({ label, delta }) => (
+          <button
+            key={delta}
+            type="button"
+            onClick={() => onChange(value + delta)}
+            className="rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-bold text-zinc-200 transition hover:border-white/25 hover:bg-white/10"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        <label className="text-[10px] text-zinc-400">Custom shift (minutes):</label>
+        <input
+          type="number"
+          min={min}
+          max={max}
+          step={15}
+          value={inputValue}
+          onChange={(e) => onInputChange(e.target.value)}
+          onBlur={onBlurInput}
+          className="w-24 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs text-zinc-200 outline-none focus:border-hos-red"
+        />
+      </div>
+      {previewText && (
+        <p className="text-[10px] text-zinc-400">{previewText}</p>
+      )}
+      <div className="flex items-center justify-end gap-2 border-t border-white/10 pt-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded border border-white/10 px-2.5 py-1 text-[11px] font-semibold text-zinc-300 transition hover:bg-white/10"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onApply}
+          className="rounded bg-hos-red px-2.5 py-1 text-[11px] font-bold text-white transition hover:brightness-110"
+        >
+          {hasChanges ? "Apply" : "Done"}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -610,23 +724,92 @@ export default function AdminDashboard({ username }: { username: string }) {
   const [battlefieldBaseDate, setBattlefieldBaseDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<number>(1);
   const [bfSlotOffsetMinutes, setBfSlotOffsetMinutes] = useState<number>(0);
-  const [bfSlotOffsetInput, setBfSlotOffsetInput] = useState<string>("0");
+  const [bfDraftSlotOffsetMinutes, setBfDraftSlotOffsetMinutes] = useState<number>(0);
+  const [bfDraftSlotOffsetInput, setBfDraftSlotOffsetInput] = useState<string>("0");
   const [bfEditSlotsOpen, setBfEditSlotsOpen] = useState<boolean>(false);
+  const [bfVotingCloseOffsetMinutes, setBfVotingCloseOffsetMinutes] = useState<number>(0);
+  const [bfDraftVotingCloseOffsetMinutes, setBfDraftVotingCloseOffsetMinutes] = useState<number>(0);
+  const [bfDraftVotingCloseOffsetInput, setBfDraftVotingCloseOffsetInput] = useState<string>("0");
+  const [bfEditVotingCloseOpen, setBfEditVotingCloseOpen] = useState<boolean>(false);
   const [bfRepeatEnabled, setBfRepeatEnabled] = useState(true);
   const [bfRepeatOption, setBfRepeatOption] = useState<"7" | "custom">("7");
   const [bfRepeatDays, setBfRepeatDays] = useState(7);
 
-  const updateBfSlotOffset = (nextOffset: number, persist = true, syncInput = true) => {
+  const updateDraftSlotOffset = (nextOffset: number, syncInput = true) => {
     const clamped = Math.max(-720, Math.min(720, Math.trunc(nextOffset)));
-    setBfSlotOffsetMinutes(clamped);
-    if (syncInput) setBfSlotOffsetInput(String(clamped));
-    if (persist) {
-      try {
-        localStorage.setItem(battlefieldOffsetStorageKey, String(clamped));
-      } catch {
-        // Ignore storage errors when localStorage is unavailable.
-      }
+    setBfDraftSlotOffsetMinutes(clamped);
+    if (syncInput) setBfDraftSlotOffsetInput(String(clamped));
+  };
+
+  const updateDraftCloseOffset = (nextOffset: number, syncInput = true, slotNum = selectedSlot) => {
+    const clamped = clampCloseOffsetForSlot(nextOffset, slotNum);
+    setBfDraftVotingCloseOffsetMinutes(clamped);
+    if (syncInput) setBfDraftVotingCloseOffsetInput(String(clamped));
+  };
+
+  const handleOpenEditSlots = () => {
+    if (bfEditSlotsOpen) {
+      setBfDraftSlotOffsetMinutes(bfSlotOffsetMinutes);
+      setBfDraftSlotOffsetInput(String(bfSlotOffsetMinutes));
+      setBfEditSlotsOpen(false);
+      return;
     }
+    setBfDraftSlotOffsetMinutes(bfSlotOffsetMinutes);
+    setBfDraftSlotOffsetInput(String(bfSlotOffsetMinutes));
+    setBfEditSlotsOpen(true);
+  };
+
+  const handleApplyEditSlots = () => {
+    if (bfDraftSlotOffsetMinutes === bfSlotOffsetMinutes) {
+      setBfEditSlotsOpen(false);
+      return;
+    }
+    showConfirm({
+      title: "Confirm Slot Time Change",
+      message: `Change all Battlefield slot times from ${formatOffsetLabel(bfSlotOffsetMinutes)} to ${formatOffsetLabel(bfDraftSlotOffsetMinutes)}?`,
+      confirmLabel: "Apply",
+      onConfirm: () => {
+        setBfSlotOffsetMinutes(bfDraftSlotOffsetMinutes);
+        if (!editingEventId) persistStoredOffset(battlefieldOffsetStorageKey, bfDraftSlotOffsetMinutes);
+        setBfEditSlotsOpen(false);
+      },
+    });
+  };
+
+  const handleOpenEditVotingClose = () => {
+    if (bfEditVotingCloseOpen) {
+      setBfDraftVotingCloseOffsetMinutes(bfVotingCloseOffsetMinutes);
+      setBfDraftVotingCloseOffsetInput(String(bfVotingCloseOffsetMinutes));
+      setBfEditVotingCloseOpen(false);
+      return;
+    }
+    const clamped = clampCloseOffsetForSlot(bfVotingCloseOffsetMinutes, selectedSlot);
+    setBfDraftVotingCloseOffsetMinutes(clamped);
+    setBfDraftVotingCloseOffsetInput(String(clamped));
+    setBfEditVotingCloseOpen(true);
+  };
+
+  const handleApplyEditVotingClose = () => {
+    if (bfDraftVotingCloseOffsetMinutes === bfVotingCloseOffsetMinutes) {
+      setBfEditVotingCloseOpen(false);
+      return;
+    }
+    const activeSlotOffset = bfEditSlotsOpen ? bfDraftSlotOffsetMinutes : bfSlotOffsetMinutes;
+    const preview = formatVotingCloseTimes(
+      battlefieldBaseDate || getTodayLocalString(),
+      activeSlotOffset,
+      bfDraftVotingCloseOffsetMinutes,
+    );
+    showConfirm({
+      title: "Confirm Participation Close Change",
+      message: `Change participation close time to ${preview.localText} (EST/EDT: ${preview.easternText})?`,
+      confirmLabel: "Apply",
+      onConfirm: () => {
+        setBfVotingCloseOffsetMinutes(bfDraftVotingCloseOffsetMinutes);
+        if (!editingEventId) persistStoredOffset(battlefieldCloseOffsetStorageKey, bfDraftVotingCloseOffsetMinutes);
+        setBfEditVotingCloseOpen(false);
+      },
+    });
   };
 
   // Tool creation modal states
@@ -724,10 +907,16 @@ export default function AdminDashboard({ username }: { username: string }) {
     setActiveEventTab("battlefield");
     setBattlefieldBaseDate(getNextWednesdayOrSaturdayEstString());
     setSelectedSlot(1);
-    const storedOffset = readStoredSlotOffset();
+    const storedOffset = readStoredOffset(battlefieldOffsetStorageKey);
+    const storedCloseOffset = clampCloseOffsetForSlot(readStoredOffset(battlefieldCloseOffsetStorageKey), 1);
     setBfSlotOffsetMinutes(storedOffset);
-    setBfSlotOffsetInput(String(storedOffset));
+    setBfDraftSlotOffsetMinutes(storedOffset);
+    setBfDraftSlotOffsetInput(String(storedOffset));
     setBfEditSlotsOpen(false);
+    setBfVotingCloseOffsetMinutes(storedCloseOffset);
+    setBfDraftVotingCloseOffsetMinutes(storedCloseOffset);
+    setBfDraftVotingCloseOffsetInput(String(storedCloseOffset));
+    setBfEditVotingCloseOpen(false);
     setBfRepeatEnabled(true);
     setBfRepeatOption("7");
     setBfRepeatDays(7);
@@ -765,10 +954,18 @@ export default function AdminDashboard({ username }: { username: string }) {
           baseDate = addDaysStr(baseDate, -dayShift);
         }
       }
+      const defaultCloseBefore = slotConfig ? (slotConfig.startHour - 2) * 60 : 0;
+      const actualCloseBefore = event.votingEndsBeforeMinutes ?? defaultCloseBefore;
+      const detectedCloseOffset = clampCloseOffsetForSlot(defaultCloseBefore - actualCloseBefore, slotNum);
       setBattlefieldBaseDate(baseDate);
       setBfSlotOffsetMinutes(detectedOffset);
-      setBfSlotOffsetInput(String(detectedOffset));
+      setBfDraftSlotOffsetMinutes(detectedOffset);
+      setBfDraftSlotOffsetInput(String(detectedOffset));
       setBfEditSlotsOpen(false);
+      setBfVotingCloseOffsetMinutes(detectedCloseOffset);
+      setBfDraftVotingCloseOffsetMinutes(detectedCloseOffset);
+      setBfDraftVotingCloseOffsetInput(String(detectedCloseOffset));
+      setBfEditVotingCloseOpen(false);
       
       const hasRepeat = event.recurrenceDays != null && event.recurrenceDays > 0;
       setBfRepeatEnabled(hasRepeat);
@@ -786,7 +983,7 @@ export default function AdminDashboard({ username }: { username: string }) {
       setEventDate(edtDateStr);
       setEventVotingEnabled(true);
       setEventVotingStartsBeforeDays(-1);
-      setEventVotingEndsBeforeMinutes(slotConfig ? (slotConfig.startHour - 2) * 60 : 0);
+      setEventVotingEndsBeforeMinutes(actualCloseBefore);
       setEventCreateDelayDays(event.createDelayDays || 0);
       setEventMaxParticipantsEnabled(false);
       setEventMaxParticipantsLimit(20);
@@ -842,9 +1039,7 @@ export default function AdminDashboard({ username }: { username: string }) {
     });
   };
 
-  const handleEventSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-
+  const submitEventWithOffsets = async (slotOffsetToUse: number, closeOffsetToUse: number) => {
     let titleToSubmit = eventTitle;
     let dateToSubmit = eventDate;
     let durationToSubmit = Number(eventDurationMinutes);
@@ -859,13 +1054,13 @@ export default function AdminDashboard({ username }: { username: string }) {
         return;
       }
       const config = slotsConfig[selectedSlot - 1];
-      const times = getSlotTimes(battlefieldBaseDate, selectedSlot, bfSlotOffsetMinutes);
+      const times = getSlotTimes(battlefieldBaseDate, selectedSlot, slotOffsetToUse);
       titleToSubmit = `${eventTitle.trim()} (Slot ${selectedSlot})`;
       dateToSubmit = times.startDateLocal;
       durationToSubmit = 120;
       votingEnabledToSubmit = true;
       votingStartsBeforeDaysToSubmit = -1;
-      votingEndsBeforeMinutesToSubmit = (config.startHour - 2) * 60;
+      votingEndsBeforeMinutesToSubmit = Math.max(0, (config.startHour - 2) * 60 - closeOffsetToUse);
       recurrenceDaysToSubmit = bfRepeatEnabled ? bfRepeatDays : null;
     }
 
@@ -952,6 +1147,36 @@ export default function AdminDashboard({ username }: { username: string }) {
     } finally {
       setSavingEvent(false);
     }
+  };
+
+  const handleEventSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const hasPendingSlots = activeEventTab === "battlefield" && bfEditSlotsOpen && bfDraftSlotOffsetMinutes !== bfSlotOffsetMinutes;
+    const hasPendingClose = activeEventTab === "battlefield" && bfEditVotingCloseOpen && bfDraftVotingCloseOffsetMinutes !== bfVotingCloseOffsetMinutes;
+    if (hasPendingSlots || hasPendingClose) {
+      showConfirm({
+        title: "Confirm Time Adjustments",
+        message: "Apply your edited slot / participation close changes and save this event?",
+        confirmLabel: "Confirm & Save",
+        onConfirm: () => {
+          const nextSlotOffset = hasPendingSlots ? bfDraftSlotOffsetMinutes : bfSlotOffsetMinutes;
+          const nextCloseOffset = hasPendingClose ? bfDraftVotingCloseOffsetMinutes : bfVotingCloseOffsetMinutes;
+          if (hasPendingSlots) {
+            setBfSlotOffsetMinutes(nextSlotOffset);
+            if (!editingEventId) persistStoredOffset(battlefieldOffsetStorageKey, nextSlotOffset);
+            setBfEditSlotsOpen(false);
+          }
+          if (hasPendingClose) {
+            setBfVotingCloseOffsetMinutes(nextCloseOffset);
+            if (!editingEventId) persistStoredOffset(battlefieldCloseOffsetStorageKey, nextCloseOffset);
+            setBfEditVotingCloseOpen(false);
+          }
+          void submitEventWithOffsets(nextSlotOffset, nextCloseOffset);
+        },
+      });
+      return;
+    }
+    void submitEventWithOffsets(bfSlotOffsetMinutes, bfVotingCloseOffsetMinutes);
   };
 
   useEffect(() => {
@@ -2225,79 +2450,55 @@ export default function AdminDashboard({ username }: { username: string }) {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => setBfEditSlotsOpen((prev) => !prev)}
+                                onClick={handleOpenEditSlots}
                                 className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:bg-white/10"
                               >
                                 <Clock size={12} />
-                                {bfEditSlotsOpen ? "Done" : "Edit Slots"}
+                                {bfEditSlotsOpen ? "Close" : "Edit Slots"}
                               </button>
                             </div>
 
                             {bfEditSlotsOpen && (
-                              <div className="rounded-lg border border-white/10 bg-black/35 p-3 space-y-2.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[11px] font-semibold text-zinc-300">
-                                    Shift all slots ({formatOffsetLabel(bfSlotOffsetMinutes)})
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={bfSlotOffsetMinutes === 0}
-                                    onClick={() => updateBfSlotOffset(0, !editingEventId)}
-                                    className="rounded border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300 transition hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
-                                  >
-                                    Reset
-                                  </button>
-                                </div>
-                                <div className="grid grid-cols-4 gap-1.5">
-                                  {[
-                                    { label: "-60m (-1h)", delta: -60 },
-                                    { label: "-30m", delta: -30 },
-                                    { label: "+30m", delta: 30 },
-                                    { label: "+60m (+1h)", delta: 60 },
-                                  ].map(({ label, delta }) => (
-                                    <button
-                                      key={delta}
-                                      type="button"
-                                      onClick={() => updateBfSlotOffset(bfSlotOffsetMinutes + delta, !editingEventId)}
-                                      className="rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-bold text-zinc-200 transition hover:border-white/25 hover:bg-white/10"
-                                    >
-                                      {label}
-                                    </button>
-                                  ))}
-                                </div>
-                                <div className="flex items-center justify-between gap-2 pt-0.5">
-                                  <label className="text-[10px] text-zinc-400">
-                                    Custom shift (minutes):
-                                  </label>
-                                  <input
-                                    type="number"
-                                    min={-720}
-                                    max={720}
-                                    step={15}
-                                    value={bfSlotOffsetInput}
-                                    onChange={(e) => {
-                                      const raw = e.target.value;
-                                      setBfSlotOffsetInput(raw);
-                                      if (/^-?\d+$/.test(raw.trim())) {
-                                        updateBfSlotOffset(Number(raw), !editingEventId, false);
-                                      }
-                                    }}
-                                    onBlur={() => setBfSlotOffsetInput(String(bfSlotOffsetMinutes))}
-                                    className="w-24 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs text-zinc-200 outline-none focus:border-hos-red"
-                                  />
-                                </div>
-                              </div>
+                              <OffsetShiftEditor
+                                title="Shift all slots"
+                                value={bfDraftSlotOffsetMinutes}
+                                inputValue={bfDraftSlotOffsetInput}
+                                committedValue={bfSlotOffsetMinutes}
+                                min={-720}
+                                max={720}
+                                onChange={(next) => updateDraftSlotOffset(next)}
+                                onInputChange={(raw) => {
+                                  setBfDraftSlotOffsetInput(raw);
+                                  if (/^-?\d+$/.test(raw.trim())) {
+                                    updateDraftSlotOffset(Number(raw), false);
+                                  }
+                                }}
+                                onBlurInput={() => setBfDraftSlotOffsetInput(String(bfDraftSlotOffsetMinutes))}
+                                onCancel={handleOpenEditSlots}
+                                onApply={handleApplyEditSlots}
+                              />
                             )}
 
                             <div className="grid grid-cols-1 gap-2 max-h-[220px] overflow-y-auto pr-1 border border-white/5 rounded-lg p-2 bg-black/15">
                               {slotsConfig.map((config) => {
-                                const times = getSlotTimes(battlefieldBaseDate || getTodayLocalString(), config.slot, bfSlotOffsetMinutes);
+                                const activeSlotOffset = bfEditSlotsOpen ? bfDraftSlotOffsetMinutes : bfSlotOffsetMinutes;
+                                const times = getSlotTimes(battlefieldBaseDate || getTodayLocalString(), config.slot, activeSlotOffset);
                                 const isSelected = selectedSlot === config.slot;
                                 return (
                                   <button
                                     key={config.slot}
                                     type="button"
-                                    onClick={() => setSelectedSlot(config.slot)}
+                                    onClick={() => {
+                                      setSelectedSlot(config.slot);
+                                      const maxClose = getMaxCloseOffsetForSlot(config.slot);
+                                      if (bfVotingCloseOffsetMinutes > maxClose) {
+                                        setBfVotingCloseOffsetMinutes(maxClose);
+                                      }
+                                      if (bfDraftVotingCloseOffsetMinutes > maxClose) {
+                                        setBfDraftVotingCloseOffsetMinutes(maxClose);
+                                        setBfDraftVotingCloseOffsetInput(String(maxClose));
+                                      }
+                                    }}
                                     className={`flex items-center gap-3 w-full text-left rounded-lg border px-3 py-2 transition ${
                                       isSelected
                                         ? "border-white bg-white/10"
@@ -2410,25 +2611,81 @@ export default function AdminDashboard({ username }: { username: string }) {
                             )}
                           </div>
 
-                          <div className="glass-panel p-3 rounded-xl border border-white/10 bg-white/5 flex items-start gap-2.5">
-                            <Info size={16} className="text-zinc-400 mt-0.5 shrink-0" />
-                            <div className="text-[11px] text-zinc-400 leading-normal">
-                              <p className="font-semibold text-zinc-300">Participation & Voting Settings:</p>
-                              <ul className="list-disc list-inside mt-0.5 space-y-0.5 pl-0.5">
-                                <li>Voting starts immediately when event is created.</li>
-                                <li>
-                                  Voting closes at{" "}
-                                  <span className="text-zinc-200 font-semibold">
-                                    {formatVotingCloseTimes(battlefieldBaseDate || getTodayLocalString(), bfSlotOffsetMinutes).localText}
-                                  </span>{" "}
-                                  <span className="text-[10px] text-zinc-500">
-                                    (EST/EDT: {formatVotingCloseTimes(battlefieldBaseDate || getTodayLocalString(), bfSlotOffsetMinutes).easternText})
-                                  </span>{" "}
-                                  before event starts.
-                                </li>
-                                <li>Event duration is set to <span className="text-zinc-200 font-semibold">2 hours</span>.</li>
-                              </ul>
+                          <div className="glass-panel p-3 rounded-xl border border-white/10 bg-white/5 space-y-2.5">
+                            <div className="flex items-start gap-2.5">
+                              <Info size={16} className="text-zinc-400 mt-0.5 shrink-0" />
+                              <div className="text-[11px] text-zinc-400 leading-normal flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="font-semibold text-zinc-300">Participation & Voting Settings:</p>
+                                  <button
+                                    type="button"
+                                    onClick={handleOpenEditVotingClose}
+                                    className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/35 px-2 py-0.5 text-[10px] font-semibold text-zinc-200 transition hover:bg-white/10"
+                                  >
+                                    <Clock size={11} />
+                                    {bfEditVotingCloseOpen ? "Close" : "Edit"}
+                                  </button>
+                                </div>
+                                {(() => {
+                                  const activeSlotOffset = bfEditSlotsOpen ? bfDraftSlotOffsetMinutes : bfSlotOffsetMinutes;
+                                  const activeCloseOffset = bfEditVotingCloseOpen ? bfDraftVotingCloseOffsetMinutes : bfVotingCloseOffsetMinutes;
+                                  const closeTimes = formatVotingCloseTimes(
+                                    battlefieldBaseDate || getTodayLocalString(),
+                                    activeSlotOffset,
+                                    activeCloseOffset,
+                                  );
+                                  return (
+                                    <ul className="list-disc list-inside mt-0.5 space-y-0.5 pl-0.5">
+                                      <li>Voting starts immediately when event is created.</li>
+                                      <li>
+                                        Participation closes at{" "}
+                                        <span className="text-zinc-200 font-semibold">{closeTimes.localText}</span>{" "}
+                                        <span className="text-[10px] text-zinc-500">
+                                          (EST/EDT: {closeTimes.easternText})
+                                        </span>{" "}
+                                        before event starts.
+                                        {activeCloseOffset !== 0 && (
+                                          <span className="ml-1.5 rounded border border-white/15 bg-white/5 px-1 py-0.2 text-[9px] font-bold text-zinc-200">
+                                            {formatOffsetLabel(activeCloseOffset)}
+                                          </span>
+                                        )}
+                                      </li>
+                                      <li>Event duration is set to <span className="text-zinc-200 font-semibold">2 hours</span>.</li>
+                                    </ul>
+                                  );
+                                })()}
+                              </div>
                             </div>
+
+                            {bfEditVotingCloseOpen && (() => {
+                              const activeSlotOffset = bfEditSlotsOpen ? bfDraftSlotOffsetMinutes : bfSlotOffsetMinutes;
+                              const closeTimes = formatVotingCloseTimes(
+                                battlefieldBaseDate || getTodayLocalString(),
+                                activeSlotOffset,
+                                bfDraftVotingCloseOffsetMinutes,
+                              );
+                              return (
+                                <OffsetShiftEditor
+                                  title="Shift participation close"
+                                  value={bfDraftVotingCloseOffsetMinutes}
+                                  inputValue={bfDraftVotingCloseOffsetInput}
+                                  committedValue={bfVotingCloseOffsetMinutes}
+                                  min={-720}
+                                  max={getMaxCloseOffsetForSlot(selectedSlot)}
+                                  previewText={`Closes at ${closeTimes.localText} (EST/EDT: ${closeTimes.easternText})`}
+                                  onChange={(next) => updateDraftCloseOffset(next)}
+                                  onInputChange={(raw) => {
+                                    setBfDraftVotingCloseOffsetInput(raw);
+                                    if (/^-?\d+$/.test(raw.trim())) {
+                                      updateDraftCloseOffset(Number(raw), false);
+                                    }
+                                  }}
+                                  onBlurInput={() => setBfDraftVotingCloseOffsetInput(String(bfDraftVotingCloseOffsetMinutes))}
+                                  onCancel={handleOpenEditVotingClose}
+                                  onApply={handleApplyEditVotingClose}
+                                />
+                              );
+                            })()}
                           </div>
                           </motion.div>
                         ) : (
@@ -2928,7 +3185,7 @@ export default function AdminDashboard({ username }: { username: string }) {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4 backdrop-blur-sm"
+                    className="fixed inset-0 z-[60] grid place-items-center bg-black/75 p-4 backdrop-blur-sm"
                   >
                     <motion.div
                       initial={{ opacity: 0, scale: 0.95, y: 15 }}
@@ -3001,6 +3258,39 @@ export default function AdminDashboard({ username }: { username: string }) {
                           <option value="custom">Custom time before event starts...</option>
                         </select>
 
+                        <div className="grid grid-cols-4 gap-1.5 pt-1">
+                          {[
+                            { label: "-60m", delta: 60 },
+                            { label: "-30m", delta: 30 },
+                            { label: "+30m", delta: -30 },
+                            { label: "+60m", delta: -60 },
+                          ].map(({ label, delta }) => (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() => {
+                                const currentTotal =
+                                  tempVotingEndsBeforeOption === "0"
+                                    ? 0
+                                    : tempVotingEndsBeforeHours * 60 + tempVotingEndsBeforeMins;
+                                const nextTotal = Math.max(0, Math.min(8760 * 60, currentTotal + delta));
+                                if (nextTotal === 0) {
+                                  setTempVotingEndsBeforeOption("0");
+                                  setTempVotingEndsBeforeHours(0);
+                                  setTempVotingEndsBeforeMins(0);
+                                } else {
+                                  setTempVotingEndsBeforeOption("custom");
+                                  setTempVotingEndsBeforeHours(Math.floor(nextTotal / 60));
+                                  setTempVotingEndsBeforeMins(nextTotal % 60);
+                                }
+                              }}
+                              className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-bold text-zinc-200 transition hover:border-white/25 hover:bg-white/10"
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+
                         {tempVotingEndsBeforeOption === "custom" && (
                           <div className="animate-in slide-in-from-top-1 duration-200 mt-2 grid grid-cols-2 gap-2">
                             <div>
@@ -3048,9 +3338,26 @@ export default function AdminDashboard({ username }: { username: string }) {
                       <button
                         type="button"
                         onClick={() => {
-                          setEventVotingStartsBeforeDays(tempVotingStartsBeforeOption === "always" ? -1 : tempVotingStartsBeforeDays);
-                          setEventVotingEndsBeforeMinutes(tempVotingEndsBeforeOption === "0" ? 0 : tempVotingEndsBeforeHours * 60 + tempVotingEndsBeforeMins);
-                          setShowVotingConfigModal(false);
+                          const nextStarts = tempVotingStartsBeforeOption === "always" ? -1 : tempVotingStartsBeforeDays;
+                          const nextEnds = tempVotingEndsBeforeOption === "0" ? 0 : tempVotingEndsBeforeHours * 60 + tempVotingEndsBeforeMins;
+                          const commitVotingSettings = () => {
+                            setEventVotingStartsBeforeDays(nextStarts);
+                            setEventVotingEndsBeforeMinutes(nextEnds);
+                            setShowVotingConfigModal(false);
+                          };
+                          if (
+                            !isNewVotingConfig &&
+                            (nextStarts !== eventVotingStartsBeforeDays || nextEnds !== eventVotingEndsBeforeMinutes)
+                          ) {
+                            showConfirm({
+                              title: "Confirm Voting Window Change",
+                              message: `Update participation close to ${nextEnds === 0 ? "at event start" : `${Math.floor(nextEnds / 60)}h ${nextEnds % 60}m before event start`}?`,
+                              confirmLabel: "Apply",
+                              onConfirm: commitVotingSettings,
+                            });
+                            return;
+                          }
+                          commitVotingSettings();
                         }}
                         className="rounded-lg bg-hos-red px-3 py-1.5 text-xs font-bold text-white transition hover:brightness-110"
                       >
@@ -3072,7 +3379,7 @@ export default function AdminDashboard({ username }: { username: string }) {
           )}
           <AnimatePresence>
             {confirmState.isOpen && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
