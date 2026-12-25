@@ -98,27 +98,6 @@ const slotsConfig = [
   { slot: 10, startHour: 23, startMin: 0, endHour: 1, endMin: 0, crossMidnight: true }
 ];
 
-const battlefieldOffsetStorageKey = "hos-battlefield-slot-offset";
-const battlefieldCloseOffsetStorageKey = "hos-battlefield-close-offset";
-
-const readStoredOffset = (key: string, min = -720, max = 720): number => {
-  if (typeof window === "undefined") return 0;
-  try {
-    const raw = Number(localStorage.getItem(key) || "0");
-    return Number.isFinite(raw) ? Math.max(min, Math.min(max, Math.trunc(raw))) : 0;
-  } catch {
-    return 0;
-  }
-};
-
-const persistStoredOffset = (key: string, value: number) => {
-  try {
-    localStorage.setItem(key, String(value));
-  } catch {
-    // Ignore storage errors when localStorage is unavailable.
-  }
-};
-
 const getMaxCloseOffsetForSlot = (slotNum: number): number => {
   const slotConfig = slotsConfig[slotNum - 1];
   return slotConfig ? Math.max(0, (slotConfig.startHour - 2) * 60) : 60;
@@ -534,6 +513,12 @@ const mergeSiteConfig = (current: SiteConfig, payload: Record<string, unknown>):
   if (typeof payload.chatMessagesLimitPerMin === "number") {
     next.chatMessagesLimitPerMin = payload.chatMessagesLimitPerMin;
   }
+  if (typeof payload.battlefieldSlotOffsetMinutes === "number") {
+    next.battlefieldSlotOffsetMinutes = payload.battlefieldSlotOffsetMinutes;
+  }
+  if (typeof payload.battlefieldCloseOffsetMinutes === "number") {
+    next.battlefieldCloseOffsetMinutes = payload.battlefieldCloseOffsetMinutes;
+  }
   if (Array.isArray(payload.tools)) next.tools = payload.tools as Tool[];
   if (Array.isArray(payload.svsHistory)) {
     next.svsHistory = payload.svsHistory as Array<{ label: string; url: string; date: string }>;
@@ -759,6 +744,21 @@ export default function AdminDashboard({ username }: { username: string }) {
     setBfEditSlotsOpen(true);
   };
 
+  const saveBattlefieldOffsetsToDb = async (slotOffsetMinutes: number, closeOffsetMinutes: number) => {
+    const result = await api<{ ok: boolean; updatedEvents: number }>("/events/battlefield-offsets", {
+      method: "POST",
+      body: JSON.stringify({ slotOffsetMinutes, closeOffsetMinutes }),
+    });
+    updateConfig(
+      mergeSiteConfig(config, {
+        battlefieldSlotOffsetMinutes: slotOffsetMinutes,
+        battlefieldCloseOffsetMinutes: closeOffsetMinutes,
+      }),
+    );
+    await Promise.all([refreshConfig(), loadEvents()]);
+    return result.updatedEvents;
+  };
+
   const handleApplyEditSlots = () => {
     if (bfDraftSlotOffsetMinutes === bfSlotOffsetMinutes) {
       setBfEditSlotsOpen(false);
@@ -766,12 +766,23 @@ export default function AdminDashboard({ username }: { username: string }) {
     }
     showConfirm({
       title: "Confirm Slot Time Change",
-      message: `Change all Battlefield slot times from ${formatOffsetLabel(bfSlotOffsetMinutes)} to ${formatOffsetLabel(bfDraftSlotOffsetMinutes)}?`,
+      message: editingEventId
+        ? `Change slot time offset for this event from ${formatOffsetLabel(bfSlotOffsetMinutes)} to ${formatOffsetLabel(bfDraftSlotOffsetMinutes)}?`
+        : `Change all Battlefield slot times from ${formatOffsetLabel(bfSlotOffsetMinutes)} to ${formatOffsetLabel(bfDraftSlotOffsetMinutes)}? This saves to the database for all devices and shifts active Battlefield events for all users.`,
       confirmLabel: "Apply",
-      onConfirm: () => {
-        setBfSlotOffsetMinutes(bfDraftSlotOffsetMinutes);
-        if (!editingEventId) persistStoredOffset(battlefieldOffsetStorageKey, bfDraftSlotOffsetMinutes);
-        setBfEditSlotsOpen(false);
+      onConfirm: async () => {
+        try {
+          if (!editingEventId) {
+            const updatedEvents = await saveBattlefieldOffsetsToDb(bfDraftSlotOffsetMinutes, bfVotingCloseOffsetMinutes);
+            setStatus(
+              `Saved Battlefield slot offset (${formatOffsetLabel(bfDraftSlotOffsetMinutes)}) and updated ${updatedEvents} active event(s).`,
+            );
+          }
+          setBfSlotOffsetMinutes(bfDraftSlotOffsetMinutes);
+          setBfEditSlotsOpen(false);
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : "Failed to save Battlefield slot offset.");
+        }
       },
     });
   };
@@ -802,12 +813,23 @@ export default function AdminDashboard({ username }: { username: string }) {
     );
     showConfirm({
       title: "Confirm Participation Close Change",
-      message: `Change participation close time to ${preview.localText} (EST/EDT: ${preview.easternText})?`,
+      message: editingEventId
+        ? `Change participation close time for this event to ${preview.localText} (EST/EDT: ${preview.easternText})?`
+        : `Change participation close time to ${preview.localText} (EST/EDT: ${preview.easternText})? This saves to the database for all devices and updates active Battlefield events for all users.`,
       confirmLabel: "Apply",
-      onConfirm: () => {
-        setBfVotingCloseOffsetMinutes(bfDraftVotingCloseOffsetMinutes);
-        if (!editingEventId) persistStoredOffset(battlefieldCloseOffsetStorageKey, bfDraftVotingCloseOffsetMinutes);
-        setBfEditVotingCloseOpen(false);
+      onConfirm: async () => {
+        try {
+          if (!editingEventId) {
+            const updatedEvents = await saveBattlefieldOffsetsToDb(bfSlotOffsetMinutes, bfDraftVotingCloseOffsetMinutes);
+            setStatus(
+              `Saved participation close offset (${formatOffsetLabel(bfDraftVotingCloseOffsetMinutes)}) and updated ${updatedEvents} active event(s).`,
+            );
+          }
+          setBfVotingCloseOffsetMinutes(bfDraftVotingCloseOffsetMinutes);
+          setBfEditVotingCloseOpen(false);
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : "Failed to save participation close offset.");
+        }
       },
     });
   };
@@ -907,8 +929,8 @@ export default function AdminDashboard({ username }: { username: string }) {
     setActiveEventTab("battlefield");
     setBattlefieldBaseDate(getNextWednesdayOrSaturdayEstString());
     setSelectedSlot(1);
-    const storedOffset = readStoredOffset(battlefieldOffsetStorageKey);
-    const storedCloseOffset = clampCloseOffsetForSlot(readStoredOffset(battlefieldCloseOffsetStorageKey), 1);
+    const storedOffset = Math.max(-720, Math.min(720, Math.trunc(config.battlefieldSlotOffsetMinutes || 0)));
+    const storedCloseOffset = clampCloseOffsetForSlot(config.battlefieldCloseOffsetMinutes || 0, 1);
     setBfSlotOffsetMinutes(storedOffset);
     setBfDraftSlotOffsetMinutes(storedOffset);
     setBfDraftSlotOffsetInput(String(storedOffset));
@@ -1156,22 +1178,29 @@ export default function AdminDashboard({ username }: { username: string }) {
     if (hasPendingSlots || hasPendingClose) {
       showConfirm({
         title: "Confirm Time Adjustments",
-        message: "Apply your edited slot / participation close changes and save this event?",
+        message: editingEventId
+          ? "Apply your edited slot / participation close changes and save this event?"
+          : "Save your Battlefield slot / participation close offsets to the database (updating all devices and active Battlefield events) and create this event?",
         confirmLabel: "Confirm & Save",
-        onConfirm: () => {
+        onConfirm: async () => {
           const nextSlotOffset = hasPendingSlots ? bfDraftSlotOffsetMinutes : bfSlotOffsetMinutes;
           const nextCloseOffset = hasPendingClose ? bfDraftVotingCloseOffsetMinutes : bfVotingCloseOffsetMinutes;
-          if (hasPendingSlots) {
-            setBfSlotOffsetMinutes(nextSlotOffset);
-            if (!editingEventId) persistStoredOffset(battlefieldOffsetStorageKey, nextSlotOffset);
-            setBfEditSlotsOpen(false);
+          try {
+            if (!editingEventId) {
+              await saveBattlefieldOffsetsToDb(nextSlotOffset, nextCloseOffset);
+            }
+            if (hasPendingSlots) {
+              setBfSlotOffsetMinutes(nextSlotOffset);
+              setBfEditSlotsOpen(false);
+            }
+            if (hasPendingClose) {
+              setBfVotingCloseOffsetMinutes(nextCloseOffset);
+              setBfEditVotingCloseOpen(false);
+            }
+            await submitEventWithOffsets(nextSlotOffset, nextCloseOffset);
+          } catch (error) {
+            setStatus(error instanceof Error ? error.message : "Failed to save Battlefield offsets.");
           }
-          if (hasPendingClose) {
-            setBfVotingCloseOffsetMinutes(nextCloseOffset);
-            if (!editingEventId) persistStoredOffset(battlefieldCloseOffsetStorageKey, nextCloseOffset);
-            setBfEditVotingCloseOpen(false);
-          }
-          void submitEventWithOffsets(nextSlotOffset, nextCloseOffset);
         },
       });
       return;

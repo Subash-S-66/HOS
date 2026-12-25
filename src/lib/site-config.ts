@@ -7,6 +7,8 @@ export type SiteConfig = {
   recruitmentEmailReceiver: string;
   recruitmentEmailLimitPer30Min: number;
   chatMessagesLimitPerMin: number;
+  battlefieldSlotOffsetMinutes: number;
+  battlefieldCloseOffsetMinutes: number;
 };
 
 const SVS_CADENCE_ORIGIN = Date.UTC(2026, 7, 3);
@@ -46,6 +48,8 @@ export const defaultSiteConfig: SiteConfig = {
   recruitmentEmailReceiver: "",
   recruitmentEmailLimitPer30Min: 2,
   chatMessagesLimitPerMin: 30,
+  battlefieldSlotOffsetMinutes: 0,
+  battlefieldCloseOffsetMinutes: 0,
   tools: [
     { id: "svs", title: "SVS Intelligence", description: "Track Server vs Server performance and reports.", icon: "FaShieldHalved", color: "#00f3ff", category: "War", order: 1, link: "/svs-history", enabled: true, visible: true },
     { id: "members", title: "Alliance Roster", description: "Open the official HOS member directory.", icon: "FaUsers", color: "#39ff14", category: "Alliance", order: 2, link: "https://svs.info/server/1895/alliance/hos", enabled: true, visible: true },
@@ -58,4 +62,5 @@ export const emptySiteConfig: SiteConfig = {
   footer: "", galleryUploadsPer10Min: 2, tools: [], svsHistory: [],
   recruitmentEmailSenderName: "", recruitmentEmailReceiver: "",
   recruitmentEmailLimitPer30Min: 2, chatMessagesLimitPerMin: 30,
+  battlefieldSlotOffsetMinutes: 0, battlefieldCloseOffsetMinutes: 0,
 };

@@ -36,6 +36,8 @@ type SettingsResponse = {
   recruitmentEmailReceiver?: string;
   recruitmentEmailLimitPer30Min?: number;
   chatMessagesLimitPerMin?: number;
+  battlefieldSlotOffsetMinutes?: number;
+  battlefieldCloseOffsetMinutes?: number;
 };
 
 const SiteContext = createContext<{
@@ -84,6 +86,8 @@ export function SiteProvider({ children }: { children: React.ReactNode }) {
         recruitmentEmailReceiver: settings.recruitmentEmailReceiver ?? "",
         recruitmentEmailLimitPer30Min: Number(settings.recruitmentEmailLimitPer30Min ?? 2),
         chatMessagesLimitPerMin: Number(settings.chatMessagesLimitPerMin ?? 30),
+        battlefieldSlotOffsetMinutes: Number(settings.battlefieldSlotOffsetMinutes ?? 0),
+        battlefieldCloseOffsetMinutes: Number(settings.battlefieldCloseOffsetMinutes ?? 0),
         tools: tools.map((tool) => ({
           id: tool.toolId,
           title: tool.title,

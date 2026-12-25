@@ -128,6 +128,8 @@ const normalizeSite = (settings = {}) => ({
   recruitmentEmailReceiver: settings.recruitmentEmailReceiver || '',
   recruitmentEmailLimitPer30Min: settings.recruitmentEmailLimitPer30Min || 2,
   chatMessagesLimitPerMin: settings.chatMessagesLimitPerMin || 30,
+  battlefieldSlotOffsetMinutes: Number(settings.battlefieldSlotOffsetMinutes || 0),
+  battlefieldCloseOffsetMinutes: Number(settings.battlefieldCloseOffsetMinutes || 0),
 });
 
 const buildSitePatch = (payload) => {
@@ -160,6 +162,18 @@ const buildSitePatch = (payload) => {
     const count = Number(payload.chatMessagesLimitPerMin);
     if (Number.isFinite(count) && count >= 5 && count <= 120) {
       patch.chatMessagesLimitPerMin = Math.floor(count);
+    }
+  }
+  if (payload.battlefieldSlotOffsetMinutes !== undefined) {
+    const offset = Number(payload.battlefieldSlotOffsetMinutes);
+    if (Number.isFinite(offset) && offset >= -720 && offset <= 720) {
+      patch.battlefieldSlotOffsetMinutes = Math.trunc(offset);
+    }
+  }
+  if (payload.battlefieldCloseOffsetMinutes !== undefined) {
+    const offset = Number(payload.battlefieldCloseOffsetMinutes);
+    if (Number.isFinite(offset) && offset >= -720 && offset <= 720) {
+      patch.battlefieldCloseOffsetMinutes = Math.trunc(offset);
     }
   }
   return patch;
@@ -630,6 +644,77 @@ router.delete(
 
     await Gallery.findByIdAndDelete(id);
     res.json({ ok: true });
+  }),
+);
+
+router.post(
+  '/events/battlefield-offsets',
+  adminOnly,
+  [
+    body('slotOffsetMinutes').optional().isInt({ min: -720, max: 720 }),
+    body('closeOffsetMinutes').optional().isInt({ min: -720, max: 720 }),
+  ],
+  validate,
+  asyncRoute(async (req, res) => {
+    const currentSite = (await Settings.findOne({ key: 'site' }).lean()) || {};
+    const prevSlotOffset = Number(currentSite.battlefieldSlotOffsetMinutes || 0);
+    const prevCloseOffset = Number(currentSite.battlefieldCloseOffsetMinutes || 0);
+
+    const nextSlotOffset = req.body.slotOffsetMinutes !== undefined
+      ? Math.trunc(Number(req.body.slotOffsetMinutes))
+      : prevSlotOffset;
+    const nextCloseOffset = req.body.closeOffsetMinutes !== undefined
+      ? Math.trunc(Number(req.body.closeOffsetMinutes))
+      : prevCloseOffset;
+
+    const slotDelta = nextSlotOffset - prevSlotOffset;
+    const closeDelta = nextCloseOffset - prevCloseOffset;
+
+    const site = await Settings.findOneAndUpdate(
+      { key: 'site' },
+      {
+        $set: {
+          battlefieldSlotOffsetMinutes: nextSlotOffset,
+          battlefieldCloseOffsetMinutes: nextCloseOffset,
+        },
+        $setOnInsert: { key: 'site' },
+      },
+      { new: true, upsert: true, runValidators: true },
+    );
+
+    let updatedEvents = 0;
+    if (slotDelta !== 0 || closeDelta !== 0) {
+      const now = new Date();
+      const activeBattlefields = await Event.find({
+        archived: { $ne: true },
+        endsAt: { $gt: now },
+        title: { $regex: /\s*\(Slot \d+\)$/ },
+      });
+
+      await Promise.all(
+        activeBattlefields.map(async (ev) => {
+          const startMs = new Date(ev.startsAt || ev.date).getTime();
+          const endMs = new Date(ev.endsAt).getTime();
+          const shiftedStart = new Date(startMs + slotDelta * 60_000);
+          const shiftedEnd = new Date(endMs + slotDelta * 60_000);
+          const nextVotingEndsBefore = Math.max(0, (ev.votingEndsBeforeMinutes || 0) - closeDelta);
+          await Event.updateOne(
+            { _id: ev._id },
+            {
+              $set: {
+                startsAt: shiftedStart,
+                date: shiftedStart,
+                endsAt: shiftedEnd,
+                votingEndsBeforeMinutes: nextVotingEndsBefore,
+              },
+            },
+          );
+        }),
+      );
+      updatedEvents = activeBattlefields.length;
+    }
+
+    res.json({ ok: true, updatedEvents, settings: normalizeSite(site) });
   }),
 );
 
