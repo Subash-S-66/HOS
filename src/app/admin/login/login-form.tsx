@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { useFoundationTheme } from "@/components/SiteTheme";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 
@@ -13,7 +12,6 @@ export default function AdminLoginForm({
   backHref: string;
 }) {
   const foundation = useFoundationTheme();
-  const router = useRouter();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const backLink = (
@@ -30,6 +28,7 @@ export default function AdminLoginForm({
     const form = new FormData(e.currentTarget);
     setPending(true);
     setError("");
+    let redirecting = false;
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
@@ -43,13 +42,13 @@ export default function AdminLoginForm({
         setError((await response.json()).error || "Access denied.");
         return;
       }
+      redirecting = true;
       window.dispatchEvent(new Event("hos:login"));
-      router.replace(destination);
-      router.refresh();
+      window.location.replace(destination);
     } catch {
       setError("Could not reach the sign-in service. Try again.");
     } finally {
-      setPending(false);
+      if (!redirecting) setPending(false);
     }
   }
   if (foundation)

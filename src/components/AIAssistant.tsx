@@ -74,6 +74,15 @@ export default function AIAssistant() {
     scrollToBottom();
   }, [chatHistory, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
+
   const persist = (entry: ChatItem) => {
     if (!sessionId) return;
     void api("/assistant/messages", {
@@ -128,11 +137,12 @@ export default function AIAssistant() {
   return (
     <>
       <motion.button
-        onClick={() => setIsOpen(true)}
+        onClick={() => setIsOpen((open) => !open)}
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
         className="hq-assistant"
-        aria-label="Open AI Assistant"
+        aria-label={isOpen ? "Close AI Assistant" : "Open AI Assistant"}
+        aria-expanded={isOpen}
       >
         <MessageSquare size={19} /> <span>HOS AI</span>
       </motion.button>
@@ -143,20 +153,25 @@ export default function AIAssistant() {
             initial={{ opacity: 0, y: 20, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.9 }}
-            className="glass-panel fixed bottom-24 right-4 z-50 flex h-[min(500px,calc(100vh-8rem))] w-[calc(100vw-2rem)] max-w-96 flex-col overflow-hidden rounded-2xl border border-neon-purple shadow-[0_0_30px_rgba(188,19,254,0.3)] sm:right-6"
+            className="glass-panel fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-50 flex h-[min(500px,calc(100dvh-9rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] w-[calc(100vw-2rem)] max-w-96 flex-col overflow-hidden rounded-2xl border border-neon-purple shadow-[0_0_30px_rgba(188,19,254,0.3)] sm:right-6"
           >
-            <div className="flex items-center justify-between border-b border-neon-purple/30 bg-black/40 p-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-neon-purple/30 bg-black/40 p-4">
               <div className="flex items-center gap-3">
                 <div className="h-3 w-3 animate-pulse rounded-full bg-neon-green shadow-[0_0_10px_#39ff14]" />
                 <span className="font-bold tracking-widest text-neon-purple">HOS AI</span>
               </div>
-              <button onClick={() => setIsOpen(false)} className="text-gray-400 transition-colors hover:text-white" aria-label="Close AI Assistant">
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="-mr-1.5 rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
+                aria-label="Close AI Assistant"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Scrollable messages container */}
-            <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
               {renderedHistory.map((msg, index) => (
                 <div key={`${msg.role}-${index}`} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                   <div
@@ -175,7 +190,7 @@ export default function AIAssistant() {
 
             {/* Quick action default questions - scroll horizontally on mobile/tablet, wrap on desktop */}
             <div
-              className="flex flex-nowrap overflow-x-auto gap-1.5 px-4 py-2 border-t border-neon-purple/10 bg-black/20 md:flex-wrap md:overflow-y-auto md:max-h-[96px]"
+              className="flex shrink-0 flex-nowrap overflow-x-auto gap-1.5 px-4 py-2 border-t border-neon-purple/10 bg-black/20 md:flex-wrap md:overflow-y-auto md:max-h-[96px]"
               style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             >
               {Object.keys(QA_DATABASE).map((key) => (
@@ -190,7 +205,7 @@ export default function AIAssistant() {
               ))}
             </div>
 
-            <form onSubmit={handleSend} className="flex gap-2 border-t border-neon-purple/30 bg-black/40 p-4">
+            <form onSubmit={handleSend} className="flex shrink-0 gap-2 border-t border-neon-purple/30 bg-black/40 p-4">
               <input
                 type="text"
                 value={message}

@@ -1,6 +1,11 @@
 "use client";
 
-import { formatUtcToTimezone, parseDateTimeInTimezone } from "@/lib/event-time";
+import {
+  formatUtcToLocal,
+  formatUtcToTimezone,
+  parseDateTimeInLocal,
+  parseDateTimeInTimezone,
+} from "@/lib/event-time";
 import { ThemeButton } from "./SiteTheme";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -93,48 +98,136 @@ const slotsConfig = [
   { slot: 10, startHour: 23, startMin: 0, endHour: 1, endMin: 0, crossMidnight: true }
 ];
 
-const nextDayStr = (dateStr: string): string => {
+const battlefieldOffsetStorageKey = "hos-battlefield-slot-offset";
+
+const readStoredSlotOffset = (): number => {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = Number(localStorage.getItem(battlefieldOffsetStorageKey) || "0");
+    return Number.isFinite(raw) ? Math.max(-720, Math.min(720, Math.trunc(raw))) : 0;
+  } catch {
+    return 0;
+  }
+};
+
+const addDaysStr = (dateStr: string, days: number): string => {
   const [y, m, d] = dateStr.split("-").map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d + 1));
+  const date = new Date(Date.UTC(y, m - 1, d + days));
   const year = date.getUTCFullYear();
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
   const day = String(date.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 };
 
-const getSlotTimes = (baseDateStr: string, slotNum: number) => {
-  const config = slotsConfig[slotNum - 1];
-  const startStr = `${baseDateStr}T${String(config.startHour).padStart(2, "0")}:${String(config.startMin).padStart(2, "0")}`;
-  let endStr = "";
-  if (config.crossMidnight) {
-    const nextDay = nextDayStr(baseDateStr);
-    endStr = `${nextDay}T${String(config.endHour).padStart(2, "0")}:${String(config.endMin).padStart(2, "0")}`;
-  } else {
-    endStr = `${baseDateStr}T${String(config.endHour).padStart(2, "0")}:${String(config.endMin).padStart(2, "0")}`;
-  }
+const formatShiftedDateTime = (baseDateStr: string, totalMinutes: number) => {
+  const dayOffset = Math.floor(totalMinutes / 1440);
+  const modMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(modMinutes / 60)).padStart(2, "0");
+  const mm = String(modMinutes % 60).padStart(2, "0");
+  const date = dayOffset === 0 ? baseDateStr : addDaysStr(baseDateStr, dayOffset);
   return {
-    startText: `${baseDateStr} ${String(config.startHour).padStart(2, "0")}:${String(config.startMin).padStart(2, "0")}:00`,
-    endText: `${config.crossMidnight ? nextDayStr(baseDateStr) : baseDateStr} ${String(config.endHour).padStart(2, "0")}:${String(config.endMin).padStart(2, "0")}:00`,
-    startDateLocal: startStr,
-    endDateLocal: endStr
+    text: `${date} ${hh}:${mm}:00`,
+    local: `${date}T${hh}:${mm}`,
   };
 };
 
-const getTodayEstString = (): string => {
+const formatOffsetLabel = (offsetMinutes: number): string => {
+  if (offsetMinutes === 0) return "Default (0m)";
+  const sign = offsetMinutes > 0 ? "+" : "-";
+  const abs = Math.abs(offsetMinutes);
+  const hours = Math.floor(abs / 60);
+  const mins = abs % 60;
+  if (hours > 0 && mins === 0) return `${sign}${abs}m (${sign}${hours}h)`;
+  if (hours > 0) return `${sign}${abs}m (${sign}${hours}h ${mins}m)`;
+  return `${sign}${abs}m`;
+};
+
+const getLocalTimeZoneLabel = (date = new Date()): string => {
   try {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    });
-    const parts = formatter.formatToParts(new Date());
-    const p: Record<string, string> = {};
-    parts.forEach(part => p[part.type] = part.value);
-    return `${p.year}-${p.month}-${p.day}`;
+    const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(date);
+    return parts.find((part) => part.type === "timeZoneName")?.value || "Local";
   } catch {
-    return new Date().toISOString().split("T")[0];
+    return "Local";
   }
+};
+
+const safeParseEastern = (dateTimeStr: string): Date | null => {
+  try {
+    return parseDateTimeInTimezone(dateTimeStr, "America/New_York");
+  } catch {
+    return null;
+  }
+};
+
+const formatDateShortInZone = (date: Date, timeZone?: string): string => {
+  const dateStr = date.toLocaleDateString(timeZone ? "en-US" : [], {
+    ...(timeZone ? { timeZone } : {}),
+    month: "short",
+    day: "numeric",
+  });
+  const timeStr = date.toLocaleTimeString(timeZone ? "en-US" : [], {
+    ...(timeZone ? { timeZone } : {}),
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+  return `${dateStr}, ${timeStr}`;
+};
+
+const formatRangeInZone = (start: Date, end: Date, timeZone?: string): string => {
+  const locale = timeZone ? "en-US" : [];
+  const tzOpt = timeZone ? { timeZone } : {};
+  const startDay = start.toLocaleDateString(locale, { ...tzOpt, month: "short", day: "numeric" });
+  const endDay = end.toLocaleDateString(locale, { ...tzOpt, month: "short", day: "numeric" });
+  const startTime = start.toLocaleTimeString(locale, { ...tzOpt, hour: "2-digit", minute: "2-digit" });
+  const endTime = end.toLocaleTimeString(locale, { ...tzOpt, hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  return startDay === endDay
+    ? `${startDay}, ${startTime} ~ ${endTime}`
+    : `${startDay}, ${startTime} ~ ${endDay}, ${endTime}`;
+};
+
+const formatVotingCloseTimes = (baseDateStr: string, offsetMinutes: number) => {
+  const shifted = formatShiftedDateTime(baseDateStr, 120 + offsetMinutes);
+  const closeDate = safeParseEastern(shifted.local);
+  if (closeDate) {
+    return {
+      localText: formatDateShortInZone(closeDate),
+      easternText: formatDateShortInZone(closeDate, "America/New_York"),
+    };
+  }
+  const modMinutes = (((120 + offsetMinutes) % 1440) + 1440) % 1440;
+  const hour24 = Math.floor(modMinutes / 60);
+  const mins = modMinutes % 60;
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const fallback = `${String(hour12).padStart(2, "0")}:${String(mins).padStart(2, "0")} ${period} EST/EDT`;
+  return { localText: fallback, easternText: fallback };
+};
+
+const getSlotTimes = (baseDateStr: string, slotNum: number, offsetMinutes = 0) => {
+  const config = slotsConfig[slotNum - 1];
+  const startTotal = config.startHour * 60 + config.startMin + offsetMinutes;
+  const endTotal = (config.crossMidnight ? config.endHour + 24 : config.endHour) * 60 + config.endMin + offsetMinutes;
+  const start = formatShiftedDateTime(baseDateStr, startTotal);
+  const end = formatShiftedDateTime(baseDateStr, endTotal);
+  const startDate = safeParseEastern(start.local);
+  const endDate = safeParseEastern(end.local);
+  return {
+    startText: start.text,
+    endText: end.text,
+    startDateLocal: start.local,
+    endDateLocal: end.local,
+    localRangeText: startDate && endDate ? formatRangeInZone(startDate, endDate) : `${start.text} ~ ${end.text}`,
+    easternRangeText: startDate && endDate ? formatRangeInZone(startDate, endDate, "America/New_York") : `${start.text} ~ ${end.text}`,
+  };
+};
+
+const getTodayLocalString = (): string => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
 
 const getNextWednesdayOrSaturdayEstString = (): string => {
@@ -516,9 +609,25 @@ export default function AdminDashboard({ username }: { username: string }) {
   const [activeEventTab, setActiveEventTab] = useState<"battlefield" | "regular">("battlefield");
   const [battlefieldBaseDate, setBattlefieldBaseDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<number>(1);
+  const [bfSlotOffsetMinutes, setBfSlotOffsetMinutes] = useState<number>(0);
+  const [bfSlotOffsetInput, setBfSlotOffsetInput] = useState<string>("0");
+  const [bfEditSlotsOpen, setBfEditSlotsOpen] = useState<boolean>(false);
   const [bfRepeatEnabled, setBfRepeatEnabled] = useState(true);
   const [bfRepeatOption, setBfRepeatOption] = useState<"7" | "custom">("7");
   const [bfRepeatDays, setBfRepeatDays] = useState(7);
+
+  const updateBfSlotOffset = (nextOffset: number, persist = true, syncInput = true) => {
+    const clamped = Math.max(-720, Math.min(720, Math.trunc(nextOffset)));
+    setBfSlotOffsetMinutes(clamped);
+    if (syncInput) setBfSlotOffsetInput(String(clamped));
+    if (persist) {
+      try {
+        localStorage.setItem(battlefieldOffsetStorageKey, String(clamped));
+      } catch {
+        // Ignore storage errors when localStorage is unavailable.
+      }
+    }
+  };
 
   // Tool creation modal states
   const [showToolModal, setShowToolModal] = useState(false);
@@ -615,6 +724,10 @@ export default function AdminDashboard({ username }: { username: string }) {
     setActiveEventTab("battlefield");
     setBattlefieldBaseDate(getNextWednesdayOrSaturdayEstString());
     setSelectedSlot(1);
+    const storedOffset = readStoredSlotOffset();
+    setBfSlotOffsetMinutes(storedOffset);
+    setBfSlotOffsetInput(String(storedOffset));
+    setBfEditSlotsOpen(false);
     setBfRepeatEnabled(true);
     setBfRepeatOption("7");
     setBfRepeatDays(7);
@@ -635,8 +748,27 @@ export default function AdminDashboard({ username }: { username: string }) {
       setSelectedSlot(slotNum);
       
       const edtDateStr = formatUtcToTimezone(event.date, "America/New_York");
-      const baseDate = edtDateStr.split("T")[0];
+      let baseDate = edtDateStr.split("T")[0];
+      const slotConfig = slotsConfig[slotNum - 1];
+      let detectedOffset = 0;
+      if (slotConfig) {
+        const [, timePart = "00:00"] = edtDateStr.split("T");
+        const [eh, em] = timePart.split(":").map(Number);
+        const eventMins = eh * 60 + em;
+        const defaultMins = slotConfig.startHour * 60 + slotConfig.startMin;
+        let diff = eventMins - defaultMins;
+        if (diff > 720) diff -= 1440;
+        if (diff < -720) diff += 1440;
+        detectedOffset = diff;
+        const dayShift = Math.floor((defaultMins + detectedOffset) / 1440);
+        if (dayShift !== 0) {
+          baseDate = addDaysStr(baseDate, -dayShift);
+        }
+      }
       setBattlefieldBaseDate(baseDate);
+      setBfSlotOffsetMinutes(detectedOffset);
+      setBfSlotOffsetInput(String(detectedOffset));
+      setBfEditSlotsOpen(false);
       
       const hasRepeat = event.recurrenceDays != null && event.recurrenceDays > 0;
       setBfRepeatEnabled(hasRepeat);
@@ -654,8 +786,7 @@ export default function AdminDashboard({ username }: { username: string }) {
       setEventDate(edtDateStr);
       setEventVotingEnabled(true);
       setEventVotingStartsBeforeDays(-1);
-      const config = slotsConfig[slotNum - 1];
-      setEventVotingEndsBeforeMinutes(config ? (config.startHour - 2) * 60 : 0);
+      setEventVotingEndsBeforeMinutes(slotConfig ? (slotConfig.startHour - 2) * 60 : 0);
       setEventCreateDelayDays(event.createDelayDays || 0);
       setEventMaxParticipantsEnabled(false);
       setEventMaxParticipantsLimit(20);
@@ -665,7 +796,7 @@ export default function AdminDashboard({ username }: { username: string }) {
     } else {
       setActiveEventTab("regular");
       setEventTitle(event.title);
-      setEventDate(formatUtcToTimezone(event.date, "America/New_York"));
+      setEventDate(formatUtcToLocal(event.date));
       setEventVotingEnabled(event.votingEnabled || false);
       setEventRecurrenceDays(event.recurrenceDays || null);
       setEventVotingStartsBeforeDays(event.votingStartsBeforeDays === undefined || event.votingStartsBeforeDays === null || event.votingStartsBeforeDays === 0 ? -1 : event.votingStartsBeforeDays);
@@ -728,7 +859,7 @@ export default function AdminDashboard({ username }: { username: string }) {
         return;
       }
       const config = slotsConfig[selectedSlot - 1];
-      const times = getSlotTimes(battlefieldBaseDate, selectedSlot);
+      const times = getSlotTimes(battlefieldBaseDate, selectedSlot, bfSlotOffsetMinutes);
       titleToSubmit = `${eventTitle.trim()} (Slot ${selectedSlot})`;
       dateToSubmit = times.startDateLocal;
       durationToSubmit = 120;
@@ -757,10 +888,19 @@ export default function AdminDashboard({ username }: { username: string }) {
     }
     setSavingEvent(true);
     try {
+      const scheduledDate =
+        activeEventTab === "battlefield"
+          ? parseDateTimeInTimezone(dateToSubmit, "America/New_York")
+          : parseDateTimeInLocal(dateToSubmit);
+      if (Number.isNaN(scheduledDate.getTime())) {
+        setStatus("Please enter a valid date and time.");
+        setSavingEvent(false);
+        return;
+      }
       const payload = {
         title: titleToSubmit,
         description: eventDescription,
-        date: parseDateTimeInTimezone(dateToSubmit, "America/New_York").toISOString(),
+        date: scheduledDate.toISOString(),
         hidden: eventHidden,
         durationMinutes: durationToSubmit,
         votingEnabled: votingEnabledToSubmit,
@@ -1916,7 +2056,7 @@ export default function AdminDashboard({ username }: { username: string }) {
                         <div>
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-hos-red">
-                              {eventDateObj.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" })}
+                              {eventDateObj.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
                             </span>
                             {event.hidden && (
                               <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] uppercase font-bold text-zinc-400">
@@ -1927,7 +2067,10 @@ export default function AdminDashboard({ username }: { username: string }) {
                           <h3 className="mt-2 text-lg font-bold text-white">{event.title}</h3>
                           <p className="mt-1 text-xs text-zinc-400 line-clamp-3">{event.description || "No description provided."}</p>
                           <p className="mt-3 text-xs text-zinc-300">
-                            Time: {eventDateObj.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", timeZoneName: "short" })}
+                            Time: {eventDateObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZoneName: "short" })}
+                          </p>
+                          <p className="mt-1 text-[10px] text-zinc-500">
+                            EST/EDT: {formatDateShortInZone(eventDateObj, "America/New_York")}
                           </p>
                         </div>
                         <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/5 pt-3">
@@ -2050,7 +2193,7 @@ export default function AdminDashboard({ username }: { username: string }) {
 
                           <div>
                             <label className="text-xs text-zinc-300 block mb-1">
-                              Base Date (EDT)
+                              Base Date (Server / EST)
                             </label>
                             <input
                               type="date"
@@ -2062,12 +2205,93 @@ export default function AdminDashboard({ username }: { username: string }) {
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-xs text-zinc-300 block">
-                              Select Time Slot (EDT)
-                            </label>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <label className="text-xs text-zinc-300">
+                                  Select Time Slot ({getLocalTimeZoneLabel()})
+                                </label>
+                                {bfSlotOffsetMinutes !== 0 && (
+                                  <span
+                                    style={{
+                                      backgroundColor: `${draft.primaryColor}20`,
+                                      color: draft.primaryColor,
+                                      borderColor: `${draft.primaryColor}40`,
+                                    }}
+                                    className="rounded border px-1.5 py-0.5 text-[10px] font-bold"
+                                  >
+                                    {formatOffsetLabel(bfSlotOffsetMinutes)}
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setBfEditSlotsOpen((prev) => !prev)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black/35 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:bg-white/10"
+                              >
+                                <Clock size={12} />
+                                {bfEditSlotsOpen ? "Done" : "Edit Slots"}
+                              </button>
+                            </div>
+
+                            {bfEditSlotsOpen && (
+                              <div className="rounded-lg border border-white/10 bg-black/35 p-3 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-zinc-300">
+                                    Shift all slots ({formatOffsetLabel(bfSlotOffsetMinutes)})
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={bfSlotOffsetMinutes === 0}
+                                    onClick={() => updateBfSlotOffset(0, !editingEventId)}
+                                    className="rounded border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300 transition hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                                  >
+                                    Reset
+                                  </button>
+                                </div>
+                                <div className="grid grid-cols-4 gap-1.5">
+                                  {[
+                                    { label: "-60m (-1h)", delta: -60 },
+                                    { label: "-30m", delta: -30 },
+                                    { label: "+30m", delta: 30 },
+                                    { label: "+60m (+1h)", delta: 60 },
+                                  ].map(({ label, delta }) => (
+                                    <button
+                                      key={delta}
+                                      type="button"
+                                      onClick={() => updateBfSlotOffset(bfSlotOffsetMinutes + delta, !editingEventId)}
+                                      className="rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-bold text-zinc-200 transition hover:border-white/25 hover:bg-white/10"
+                                    >
+                                      {label}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="flex items-center justify-between gap-2 pt-0.5">
+                                  <label className="text-[10px] text-zinc-400">
+                                    Custom shift (minutes):
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={-720}
+                                    max={720}
+                                    step={15}
+                                    value={bfSlotOffsetInput}
+                                    onChange={(e) => {
+                                      const raw = e.target.value;
+                                      setBfSlotOffsetInput(raw);
+                                      if (/^-?\d+$/.test(raw.trim())) {
+                                        updateBfSlotOffset(Number(raw), !editingEventId, false);
+                                      }
+                                    }}
+                                    onBlur={() => setBfSlotOffsetInput(String(bfSlotOffsetMinutes))}
+                                    className="w-24 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs text-zinc-200 outline-none focus:border-hos-red"
+                                  />
+                                </div>
+                              </div>
+                            )}
+
                             <div className="grid grid-cols-1 gap-2 max-h-[220px] overflow-y-auto pr-1 border border-white/5 rounded-lg p-2 bg-black/15">
                               {slotsConfig.map((config) => {
-                                const times = getSlotTimes(battlefieldBaseDate || getTodayEstString(), config.slot);
+                                const times = getSlotTimes(battlefieldBaseDate || getTodayLocalString(), config.slot, bfSlotOffsetMinutes);
                                 const isSelected = selectedSlot === config.slot;
                                 return (
                                   <button
@@ -2091,8 +2315,13 @@ export default function AdminDashboard({ username }: { username: string }) {
                                       </span>
                                     </div>
                                     
-                                    <div className="text-[11px] font-mono tracking-tight text-zinc-300 flex-1">
-                                      {times.startText} <span className="text-zinc-500">~</span> {times.endText}
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-[11px] font-mono tracking-tight text-zinc-200">
+                                        {times.localRangeText}
+                                      </div>
+                                      <div className="text-[10px] text-zinc-500">
+                                        EST/EDT: {times.easternRangeText}
+                                      </div>
                                     </div>
                                   </button>
                                 );
@@ -2187,7 +2416,16 @@ export default function AdminDashboard({ username }: { username: string }) {
                               <p className="font-semibold text-zinc-300">Participation & Voting Settings:</p>
                               <ul className="list-disc list-inside mt-0.5 space-y-0.5 pl-0.5">
                                 <li>Voting starts immediately when event is created.</li>
-                                <li>Voting closes at <span className="text-zinc-200 font-semibold">02:00 AM EDT</span>before event starts.</li>
+                                <li>
+                                  Voting closes at{" "}
+                                  <span className="text-zinc-200 font-semibold">
+                                    {formatVotingCloseTimes(battlefieldBaseDate || getTodayLocalString(), bfSlotOffsetMinutes).localText}
+                                  </span>{" "}
+                                  <span className="text-[10px] text-zinc-500">
+                                    (EST/EDT: {formatVotingCloseTimes(battlefieldBaseDate || getTodayLocalString(), bfSlotOffsetMinutes).easternText})
+                                  </span>{" "}
+                                  before event starts.
+                                </li>
                                 <li>Event duration is set to <span className="text-zinc-200 font-semibold">2 hours</span>.</li>
                               </ul>
                             </div>
@@ -2220,7 +2458,7 @@ export default function AdminDashboard({ username }: { username: string }) {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                               <label className="text-xs text-zinc-300 block">
-                                Event Date & Time (EDT)
+                                Event Date & Time ({getLocalTimeZoneLabel()})
                                 <input
                                   type="datetime-local"
                                   value={eventDate}
@@ -2246,7 +2484,12 @@ export default function AdminDashboard({ username }: { username: string }) {
                             </div>
                           </div>
                           <div className="text-[10px] text-zinc-400 space-y-0.5 leading-tight">
-                            <p>* Please schedule using Eastern Time (EST / EDT, GMT-4).</p>
+                            <p>* Scheduled in your local timezone ({getLocalTimeZoneLabel()}). Users see it in their own local time.</p>
+                            {eventDate && !Number.isNaN(parseDateTimeInLocal(eventDate).getTime()) && (
+                              <p className="text-zinc-500">
+                                * EST/EDT equivalent: {formatDateShortInZone(parseDateTimeInLocal(eventDate), "America/New_York")}
+                              </p>
+                            )}
                             <p>* After it starts, this event stays visible until this duration has passed.</p>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
