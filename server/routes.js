@@ -270,12 +270,22 @@ router.post('/auth/logout', asyncRoute(async (req, res) => {
 }));
 
 router.get('/roll-call', asyncRoute(async (req, res) => {
+  const allowedViews = new Set(['all', 'upcoming', 'history', 'member-stats']);
+  const view = typeof req.query.view === 'string' && allowedViews.has(req.query.view)
+    ? req.query.view
+    : undefined;
+  const offset = Math.max(0, Number.parseInt(String(req.query.offset ?? '0'), 10) || 0);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit ?? '20'), 10) || 20));
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+  const include = typeof req.query.include === 'string' && /^[a-f0-9]{24}$/.test(req.query.include)
+    ? req.query.include
+    : '';
   const roster = async () => {
     const [{ loadRegister }, admin] = await Promise.all([
       import('./roll-call.mts'),
       readAdmin(req),
     ]);
-    return loadRegister(Boolean(admin));
+    return loadRegister(Boolean(admin), view ? { view, offset, limit, q, include } : undefined);
   };
   const [register, changed] = await Promise.all([roster(), createDueRecurringEvents()]);
   res.json(changed ? await roster() : register);

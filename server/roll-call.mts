@@ -4,11 +4,22 @@ import { publicEventFilter } from "./event-visibility.cjs";
 import type {
   Change,
   ChangeResult,
+  HistoryPage,
   Member,
+  MemberStat,
+  MemberStatsPage,
   Register,
   Session,
   Status,
 } from "../src/app/roll-call/types";
+
+export type LoadRegisterOptions = {
+  view?: "all" | "upcoming" | "history" | "member-stats";
+  offset?: number;
+  limit?: number;
+  q?: string;
+  include?: string;
+};
 
 const defaultDurationMs = 2 * 60 * 60_000;
 const statuses = new Set(["signed", "played", "absent", "afk"]);
@@ -117,7 +128,13 @@ export async function preserveCompletedEvent(
 async function readRegister(
   { events, sheets, members }: Collections,
   admin: boolean,
-): Promise<Register> {
+  options?: LoadRegisterOptions,
+): Promise<Register | HistoryPage | MemberStatsPage> {
+  const view = options?.view ?? "all";
+  const offset = Math.max(0, options?.offset ?? 0);
+  const limit = Math.min(100, Math.max(1, options?.limit ?? 20));
+  const queryText = (options?.q ?? "").trim().toLowerCase();
+  const includeId = options?.include ?? "";
   const now = Date.now();
   const publicQuery = publicEventFilter(new Date(now));
   const [sources, records, directory] = await Promise.all([
@@ -238,24 +255,155 @@ async function readRegister(
       rows,
     };
   }
-  const sessions = [
-    ...eventSources.flatMap((event) => {
+
+  type Candidate = {
+    id: string;
+    sheet?: Sheet;
+    event?: Source;
+    startIso: string;
+    section: "upcoming" | "history";
+  };
+  const candidates: Candidate[] = [
+    ...eventSources.flatMap((event): Candidate[] => {
       const id = String(event._id);
-      const session = assemble(id, settings.get(id), event);
+      const { start, end } = schedule(undefined, event);
+      const section: "upcoming" | "history" = now >= end ? "history" : "upcoming";
       // A withdrawn occurrence must never appear as a live signup.
-      if (event.archived && session.section === "upcoming") return [];
-      return [session];
+      if (event.archived && section === "upcoming") return [];
+      return [
+        {
+          id,
+          sheet: settings.get(id),
+          event,
+          startIso: start.toISOString(),
+          section,
+        },
+      ];
     }),
     ...records
       .filter((r) => r.standalone)
-      .map((r) => assemble(String(r._id), r))
-      .filter((session) => admin || session.section === "history"),
-  ].sort((a, b) => a.start.localeCompare(b.start));
+      .flatMap((r): Candidate[] => {
+        const { start, end } = schedule(r);
+        const section: "upcoming" | "history" = now >= end ? "history" : "upcoming";
+        if (!admin && section !== "history") return [];
+        return [
+          {
+            id: String(r._id),
+            sheet: r,
+            startIso: start.toISOString(),
+            section,
+          },
+        ];
+      }),
+  ];
+
+  if (view === "history") {
+    const historyCandidates = candidates
+      .filter((item) => item.section === "history")
+      .sort((a, b) => b.startIso.localeCompare(a.startIso));
+    const pageCandidates = historyCandidates.slice(offset, offset + limit);
+    const pageSessions = pageCandidates.map((item) =>
+      assemble(item.id, item.sheet, item.event),
+    );
+    if (discovered.size)
+      await saveMembers(
+        { members },
+        Array.from(discovered, ([key, name]) => ({ key, name })),
+      );
+    return {
+      canEdit: admin,
+      sessions: pageSessions,
+      total: historyCandidates.length,
+      hasMore: offset + pageSessions.length < historyCandidates.length,
+    };
+  }
+
+  if (view === "upcoming") {
+    const upcomingCandidates = candidates
+      .filter(
+        (item) =>
+          item.section === "upcoming" ||
+          (includeId !== "" && item.id === includeId),
+      )
+      .sort((a, b) => a.startIso.localeCompare(b.startIso));
+    const historyCount = candidates.filter(
+      (item) => item.section === "history",
+    ).length;
+    const selectedSessions = upcomingCandidates.map((item) =>
+      assemble(item.id, item.sheet, item.event),
+    );
+    if (discovered.size)
+      await saveMembers(
+        { members },
+        Array.from(discovered, ([key, name]) => ({ key, name })),
+      );
+    return {
+      canEdit: admin,
+      sessions: selectedSessions,
+      historyCount,
+      members: Array.from(names, ([key, name]) => ({ key, name })).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    };
+  }
+
+  const sessions = candidates
+    .sort((a, b) => a.startIso.localeCompare(b.startIso))
+    .map((item) => assemble(item.id, item.sheet, item.event));
+
   if (discovered.size)
     await saveMembers(
       { members },
       Array.from(discovered, ([key, name]) => ({ key, name })),
     );
+
+  if (view === "member-stats") {
+    const totals = new Map<string, MemberStat>();
+    for (const session of sessions) {
+      for (const row of session.rows) {
+        const total = totals.get(row.key) ?? {
+          key: row.key,
+          name: row.name,
+          joined: 0,
+          signed: 0,
+          played: 0,
+          absent: 0,
+          afk: 0,
+        };
+        total.name = row.name;
+        total.joined++;
+        total[row.status]++;
+        totals.set(row.key, total);
+      }
+    }
+    for (const [key, name] of names) {
+      const total = totals.get(key);
+      if (total) total.name = name;
+      else
+        totals.set(key, {
+          key,
+          name,
+          joined: 0,
+          signed: 0,
+          played: 0,
+          absent: 0,
+          afk: 0,
+        });
+    }
+    const matches = [...totals.values()]
+      .filter((member) =>
+        queryText ? member.name.toLowerCase().includes(queryText) : true,
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const pageItems = matches.slice(offset, offset + limit);
+    return {
+      canEdit: admin,
+      items: pageItems,
+      total: matches.length,
+      hasMore: offset + pageItems.length < matches.length,
+    };
+  }
+
   return {
     canEdit: admin,
     sessions,
@@ -265,8 +413,11 @@ async function readRegister(
   };
 }
 
-export async function loadRegister(admin: boolean) {
-  return readRegister(collections(), admin);
+export async function loadRegister(
+  admin: boolean,
+  options?: LoadRegisterOptions,
+) {
+  return readRegister(collections(), admin, options);
 }
 
 async function saveMembers(db: Pick<Collections, "members">, list: Member[]) {

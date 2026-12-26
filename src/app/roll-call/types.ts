@@ -25,9 +25,31 @@ export type Session = {
   archived: boolean;
   rows: (Member & { status: Status; source: boolean })[];
 };
+export type MemberStat = {
+  key: string;
+  name: string;
+  joined: number;
+  signed: number;
+  played: number;
+  absent: number;
+  afk: number;
+};
 export type Register = {
   sessions: Session[];
   members: Member[];
+  canEdit: boolean;
+  historyCount?: number;
+};
+export type HistoryPage = {
+  sessions: Session[];
+  total: number;
+  hasMore: boolean;
+  canEdit: boolean;
+};
+export type MemberStatsPage = {
+  items: MemberStat[];
+  total: number;
+  hasMore: boolean;
   canEdit: boolean;
 };
 export type Change =

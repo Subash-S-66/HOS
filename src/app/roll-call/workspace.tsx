@@ -6,16 +6,54 @@ import Link from "next/link";
 import { formatUtcToTimezone, parseDateTimeInTimezone } from "@/lib/event-time";
 import { ChevronRight, Plus, RefreshCw, Users } from "lucide-react";
 import { AttendanceGrid } from "./attendance-grid";
-import { changeRegister, loadRegister } from "./actions";
+import {
+  changeRegister,
+  loadHistoryPage,
+  loadMemberStatsPage,
+  loadRegister,
+} from "./actions";
 import {
   statuses,
   type Change,
   type Member,
+  type MemberStat,
   type Register,
   type Section,
   type Session,
   type Status,
 } from "./types";
+
+const HISTORY_PAGE_SIZE = 15;
+const MEMBER_PAGE_SIZE = 25;
+
+function useInfiniteScroll(
+  hasMore: boolean,
+  disabled: boolean,
+  onLoadMore: () => void,
+  rootRef?: React.RefObject<HTMLElement | null>,
+) {
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const callbackRef = useRef(onLoadMore);
+  callbackRef.current = onLoadMore;
+
+  useEffect(() => {
+    if (!hasMore || disabled) return;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          callbackRef.current();
+        }
+      },
+      { root: rootRef?.current ?? null, rootMargin: "200px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, disabled, rootRef]);
+
+  return sentinelRef;
+}
 
 const eventZone = "America/New_York";
 const displayDate = (iso: string) =>
@@ -201,6 +239,9 @@ function Directory({
   const [renaming, setRenaming] = useState("");
   const [newName, setNewName] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [visibleCount, setVisibleCount] = useState(MEMBER_PAGE_SIZE);
+  const pickerListRef = useRef<HTMLDivElement>(null);
+  const savedListRef = useRef<HTMLUListElement>(null);
   const enlisted = new Set(session?.rows.map((r) => r.key));
   const available = data.members.filter(
     (m) =>
@@ -208,6 +249,22 @@ function Directory({
       m.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const selection = picked.filter((key) => !enlisted.has(key));
+  const visibleAvailable = available.slice(0, visibleCount);
+  const visibleMembers = data.members.slice(0, visibleCount);
+  const hasMorePicker = Boolean(session && visibleCount < available.length);
+  const hasMoreSaved = Boolean(!session && visibleCount < data.members.length);
+  const pickerSentinelRef = useInfiniteScroll(
+    hasMorePicker,
+    false,
+    () => setVisibleCount((c) => c + MEMBER_PAGE_SIZE),
+    pickerListRef,
+  );
+  const savedSentinelRef = useInfiniteScroll(
+    hasMoreSaved,
+    false,
+    () => setVisibleCount((c) => c + MEMBER_PAGE_SIZE),
+    savedListRef,
+  );
   return (
     <aside className="roll-panel directory">
       <Users size={20} />
@@ -222,7 +279,10 @@ function Directory({
               type="search"
               placeholder="Find a saved member"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setVisibleCount(MEMBER_PAGE_SIZE);
+              }}
             />
           </label>
           <button
@@ -246,8 +306,8 @@ function Directory({
           >
             Select available
           </button>
-          <div className="member-list">
-            {available.map((m) => (
+          <div className="member-list" ref={pickerListRef}>
+            {visibleAvailable.map((m) => (
               <label key={m.key}>
                 <input
                   type="checkbox"
@@ -267,6 +327,18 @@ function Directory({
                 {m.name}
               </label>
             ))}
+            {hasMorePicker && (
+              <>
+                <div ref={pickerSentinelRef} aria-hidden="true" />
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={() => setVisibleCount((c) => c + MEMBER_PAGE_SIZE)}
+                >
+                  Show more ({available.length - visibleAvailable.length} left)
+                </button>
+              </>
+            )}
             {!available.length && (
               <p>
                 {data.members.length
@@ -296,8 +368,12 @@ function Directory({
         </>
       )}
       {!session && (
-        <ul className="member-list" aria-label="Saved members">
-          {data.members.map((member) => (
+        <ul
+          className="member-list"
+          aria-label="Saved members"
+          ref={savedListRef}
+        >
+          {visibleMembers.map((member) => (
             <li key={member.key} className="member-directory-row">
               {data.canEdit && renaming === member.key ? (
                 <form
@@ -377,6 +453,18 @@ function Directory({
               )}
             </li>
           ))}
+          {hasMoreSaved && (
+            <li className="member-directory-row">
+              <div ref={savedSentinelRef} aria-hidden="true" />
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => setVisibleCount((c) => c + MEMBER_PAGE_SIZE)}
+              >
+                Show more ({data.members.length - visibleMembers.length} left)
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </aside>
@@ -502,60 +590,80 @@ function BulkAttendance({
 }
 
 function MemberStats({
-  sessions,
-  members,
   addMembers,
+  refreshKey,
 }: {
-  sessions: Session[];
-  members: Member[];
   addMembers?: Apply;
+  refreshKey: number;
 }) {
   const [query, setQuery] = useState("");
-  const totals = new Map<
-    string,
-    {
-      name: string;
-      joined: number;
-      signed: number;
-      played: number;
-      absent: number;
-      afk: number;
-    }
-  >();
-  for (const session of sessions) {
-    for (const row of session.rows) {
-      const total = totals.get(row.key) ?? {
-        name: row.name,
-        joined: 0,
-        signed: 0,
-        played: 0,
-        absent: 0,
-        afk: 0,
-      };
-      total.name = row.name;
-      total.joined++;
-      total[row.status]++;
-      totals.set(row.key, total);
-    }
-  }
-  for (const member of members) {
-    const total = totals.get(member.key);
-    if (total) total.name = member.name;
-    else
-      totals.set(member.key, {
-        name: member.name,
-        joined: 0,
-        signed: 0,
-        played: 0,
-        absent: 0,
-        afk: 0,
-      });
-  }
-  const matches = [...totals.entries()]
-    .filter(([, member]) =>
-      member.name.toLowerCase().includes(query.trim().toLowerCase()),
-    )
-    .sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [items, setItems] = useState<MemberStat[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const seqRef = useRef(0);
+  const itemsRef = useRef<MemberStat[]>([]);
+  itemsRef.current = items;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const fetchStats = useCallback(
+    async (reset: boolean) => {
+      const seq = ++seqRef.current;
+      const offset = reset ? 0 : itemsRef.current.length;
+      if (reset) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+      setLoadError("");
+      try {
+        const page = await loadMemberStatsPage(
+          offset,
+          MEMBER_PAGE_SIZE,
+          debouncedQuery,
+        );
+        if (seq !== seqRef.current) return;
+        setItems((current) => {
+          if (reset) return page.items;
+          const seen = new Set(current.map((entry) => entry.key));
+          return [
+            ...current,
+            ...page.items.filter((entry) => !seen.has(entry.key)),
+          ];
+        });
+        setTotal(page.total);
+        setHasMore(page.hasMore);
+      } catch {
+        if (seq === seqRef.current) {
+          setLoadError("Could not load member stats. Try again.");
+        }
+      } finally {
+        if (seq === seqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [debouncedQuery],
+  );
+
+  useEffect(() => {
+    void fetchStats(true);
+  }, [fetchStats, refreshKey]);
+
+  const sentinelRef = useInfiniteScroll(hasMore, loading || loadingMore, () => {
+    void fetchStats(false);
+  });
+
   return (
     <section className="roll-panel" aria-label="Member stats">
       <div className="roll-member-tools">
@@ -578,21 +686,48 @@ function MemberStats({
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      {matches.length ? (
-        <ul className="member-stats-list">
-          {matches.map(([key, member]) => (
-            <li key={key}>
-              <strong>{member.name}</strong>
-              <div className="session-stats">
-                <span className="signed">{member.joined} signups</span>
-                <span className="played">{member.played} played</span>
-                <span className="absent">{member.absent} no-show</span>
-                <span className="afk">{member.afk} AFK</span>
-                <span>{member.signed} unmarked</span>
-              </div>
-            </li>
-          ))}
-        </ul>
+      {loadError && (
+        <p className="roll-error" role="alert">
+          {loadError}{" "}
+          <button type="button" onClick={() => void fetchStats(true)}>
+            Retry
+          </button>
+        </p>
+      )}
+      {loading ? (
+        <p aria-live="polite">Loading member stats…</p>
+      ) : items.length ? (
+        <>
+          <ul className="member-stats-list">
+            {items.map((member) => (
+              <li key={member.key}>
+                <strong>{member.name}</strong>
+                <div className="session-stats">
+                  <span className="signed">{member.joined} signups</span>
+                  <span className="played">{member.played} played</span>
+                  <span className="absent">{member.absent} no-show</span>
+                  <span className="afk">{member.afk} AFK</span>
+                  <span>{member.signed} unmarked</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {hasMore && (
+            <div className="roll-buttons">
+              <div ref={sentinelRef} aria-hidden="true" />
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={loadingMore}
+                onClick={() => void fetchStats(false)}
+              >
+                {loadingMore
+                  ? "Loading more…"
+                  : `Load more (${Math.max(0, (total ?? items.length) - items.length)} remaining)`}
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <p>No members found.</p>
       )}
@@ -617,17 +752,71 @@ export default function RollCallWorkspace({
   const [showStats, setShowStats] = useState(startInMemberStats);
   const [editingRoster, setEditingRoster] = useState(startEditing);
   const [pinned, setPinned] = useState(requested);
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   const [section, setSection] = useState<Section>("upcoming");
   const [mode, setMode] = useState<"view" | "edit" | "create">("view");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
+  const [historyItems, setHistoryItems] = useState<Session[]>([]);
+  const [historyTotal, setHistoryTotal] = useState<number | null>(null);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const historySeq = useRef(0);
+  const historyItemsRef = useRef<Session[]>([]);
+  historyItemsRef.current = historyItems;
   const revision = useRef(0);
   const writing = useRef(false);
+
+  const loadHistory = useCallback(async (reset: boolean) => {
+    const seq = ++historySeq.current;
+    const offset = reset ? 0 : historyItemsRef.current.length;
+    const limit = reset
+      ? Math.max(HISTORY_PAGE_SIZE, historyItemsRef.current.length || HISTORY_PAGE_SIZE)
+      : HISTORY_PAGE_SIZE;
+    if (reset) {
+      setHistoryLoading(true);
+    } else {
+      setHistoryLoadingMore(true);
+    }
+    try {
+      const page = await loadHistoryPage(offset, limit);
+      if (seq !== historySeq.current) return;
+      setHistoryItems((current) => {
+        if (reset) return page.sessions;
+        const seen = new Set(current.map((s) => s.id));
+        return [
+          ...current,
+          ...page.sessions.filter((s) => !seen.has(s.id)),
+        ];
+      });
+      setHistoryTotal(page.total);
+      setHistoryHasMore(page.hasMore);
+      setError("");
+    } catch {
+      if (seq === historySeq.current) {
+        setError(
+          "Could not load Roll Call history. Check your connection, then refresh.",
+        );
+      }
+    } finally {
+      if (seq === historySeq.current) {
+        setHistoryLoading(false);
+        setHistoryLoadingMore(false);
+      }
+    }
+  }, []);
+
   const refresh = useCallback(async () => {
     const seq = ++revision.current;
     try {
-      const fresh = await loadRegister();
+      const fresh = await loadRegister({
+        view: "upcoming",
+        include: pinnedRef.current || requested || undefined,
+      });
       if (seq !== revision.current) return;
       setData(fresh);
       setError("");
@@ -638,7 +827,7 @@ export default function RollCallWorkspace({
           "Could not load Roll Call. Check your connection, then refresh.",
         );
     }
-  }, []);
+  }, [requested]);
   useEffect(() => {
     const update = () => {
       if (!document.hidden && !writing.current) void refresh();
@@ -691,6 +880,11 @@ export default function RollCallWorkspace({
         );
         return false;
       }
+      setStatsRefreshKey((key) => key + 1);
+      if (historyTotal !== null) {
+        if (section === "history" && !showStats) void loadHistory(true);
+        else setHistoryTotal(null);
+      }
       setNotice(message);
       return true;
     } catch {
@@ -703,10 +897,31 @@ export default function RollCallWorkspace({
       setBusy(false);
     }
   };
-  const pinnedSession = data?.sessions.find((s) => s.id === pinned);
+  const pinnedSession =
+    data?.sessions.find((s) => s.id === pinned) ??
+    historyItems.find((s) => s.id === pinned);
   const tab = pinnedSession?.section ?? section;
-  const choices = data?.sessions.filter((s) => s.section === tab) ?? [];
-  if (tab === "history") choices.reverse();
+  const upcomingChoices =
+    data?.sessions.filter((s) => s.section === "upcoming") ?? [];
+  const choices = tab === "history" ? historyItems : upcomingChoices;
+  useEffect(() => {
+    if (
+      data &&
+      !showStats &&
+      tab === "history" &&
+      historyTotal === null &&
+      !historyLoading
+    ) {
+      void loadHistory(true);
+    }
+  }, [data, showStats, tab, historyTotal, historyLoading, loadHistory]);
+  const historySentinelRef = useInfiniteScroll(
+    !showStats && tab === "history" && historyHasMore,
+    historyLoading || historyLoadingMore,
+    () => {
+      void loadHistory(false);
+    },
+  );
   const active = pinnedSession;
   const canEditActive = canEdit && active?.section === "upcoming";
   const showDetails = !!active && mode !== "create";
@@ -725,11 +940,16 @@ export default function RollCallWorkspace({
     setMode("view");
     setNotice("");
   };
+  const handleManualRefresh = () => {
+    void refresh();
+    if (showStats) setStatsRefreshKey((key) => key + 1);
+    else if (tab === "history") void loadHistory(true);
+  };
   return (
     <>
       {error && (
         <p className="roll-error" role="alert">
-          {error} <button onClick={refresh}>Refresh</button>
+          {error} <button onClick={handleManualRefresh}>Refresh</button>
         </p>
       )}
       <div role="status" className="roll-notice">
@@ -749,7 +969,9 @@ export default function RollCallWorkspace({
               >
                 {label}{" "}
                 <span>
-                  {data.sessions.filter((s) => s.section === value).length}
+                  {value === "history"
+                    ? (historyTotal ?? data.historyCount ?? 0)
+                    : upcomingChoices.length}
                 </span>
               </button>
             ))}
@@ -767,9 +989,8 @@ export default function RollCallWorkspace({
           {showStats ? (
             <>
               <MemberStats
-                sessions={data.sessions}
-                members={data.members}
                 addMembers={canEdit ? apply : undefined}
+                refreshKey={statsRefreshKey}
               />
               <Directory data={data} apply={apply} />
             </>
@@ -797,7 +1018,7 @@ export default function RollCallWorkspace({
                 <button
                   aria-label="Refresh roster"
                   className="roll-refresh"
-                  onClick={refresh}
+                  onClick={handleManualRefresh}
                 >
                   <RefreshCw size={16} />
                 </button>
@@ -812,62 +1033,82 @@ export default function RollCallWorkspace({
                 />
               ) : (
                 <>
-                  {choices.length ? (
-                    <ul
-                      aria-label="Roll call events"
-                      className={
-                        tab === "upcoming" ? "session-cards" : undefined
-                      }
-                    >
-                      {choices.map((item) => (
-                        <li
-                          className={
-                            tab === "upcoming"
-                              ? "session-card glass-panel"
-                              : "session-row"
-                          }
-                          key={item.id}
-                        >
-                          <div className="session-head">
-                            <strong title={item.title}>{item.title}</strong>
-                            {!item.linked && (
-                              <span className="session-source">
-                                Roll Call only
+                  {tab === "history" && historyLoading && !choices.length ? (
+                    <p aria-live="polite">Loading history…</p>
+                  ) : choices.length ? (
+                    <>
+                      <ul
+                        aria-label="Roll call events"
+                        className={
+                          tab === "upcoming" ? "session-cards" : undefined
+                        }
+                      >
+                        {choices.map((item) => (
+                          <li
+                            className={
+                              tab === "upcoming"
+                                ? "session-card glass-panel"
+                                : "session-row"
+                            }
+                            key={item.id}
+                          >
+                            <div className="session-head">
+                              <strong title={item.title}>{item.title}</strong>
+                              {!item.linked && (
+                                <span className="session-source">
+                                  Roll Call only
+                                </span>
+                              )}
+                              <time dateTime={item.start}>
+                                {displayDate(item.start)}
+                              </time>
+                              <button
+                                className="ghost-button"
+                                aria-label={"View " + item.title}
+                                onClick={() => setPinned(item.id)}
+                              >
+                                View
+                              </button>
+                            </div>
+                            <div className="session-stats">
+                              <span>
+                                {item.rows.length}/{item.capacity} participants
                               </span>
-                            )}
-                            <time dateTime={item.start}>
-                              {displayDate(item.start)}
-                            </time>
-                            <button
-                              className="ghost-button"
-                              aria-label={"View " + item.title}
-                              onClick={() => setPinned(item.id)}
-                            >
-                              View
-                            </button>
-                          </div>
-                          <div className="session-stats">
-                            <span>
-                              {item.rows.length}/{item.capacity} participants
-                            </span>
-                            {tab === "upcoming" ? (
-                              <EventTimer session={item} />
-                            ) : (
-                              <span>Ended</span>
-                            )}
-                            {Object.entries(statuses).map(([key, status]) => (
-                              <span key={key} className={key}>
-                                {
-                                  item.rows.filter((row) => row.status === key)
-                                    .length
-                                }{" "}
-                                {status.label}
-                              </span>
-                            ))}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                              {tab === "upcoming" ? (
+                                <EventTimer session={item} />
+                              ) : (
+                                <span>Ended</span>
+                              )}
+                              {Object.entries(statuses).map(([key, status]) => (
+                                <span key={key} className={key}>
+                                  {
+                                    item.rows.filter(
+                                      (row) => row.status === key,
+                                    ).length
+                                  }{" "}
+                                  {status.label}
+                                </span>
+                              ))}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                      {tab === "history" && historyHasMore && (
+                        <div className="roll-buttons">
+                          <div ref={historySentinelRef} aria-hidden="true" />
+                          <button
+                            type="button"
+                            className="ghost-button"
+                            disabled={historyLoadingMore}
+                            onClick={() => void loadHistory(false)}
+                          >
+                            {historyLoadingMore
+                              ? "Loading more…"
+                              : `Load more history (${Math.max(0, (historyTotal ?? choices.length) - choices.length)} remaining)`}
+                          </button>
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <p>No {tab === "history" ? "past" : tab} rosters yet.</p>
                   )}
